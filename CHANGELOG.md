@@ -41,6 +41,9 @@ The format follows a simplified version of
 - A roff manual page (`man/whatsapp-agent.1`), installed to
   `~/.local/share/man/man1/whatsapp-agent.1` by `update` and removed by
   `uninstall`.
+- Replies now follow the user's language: Spanish and English deterministic
+  messages are localized, and AI replies are requested in the language of the
+  user's message.
 - Ready-to-publish GitHub project files: README, `docs/CLI.md`,
   `docs/PLATFORMS.md`, `docs/AI_PROVIDERS.md`, CONTRIBUTING, SECURITY,
   LICENSE, issue templates, CI workflow and `.gitignore`.

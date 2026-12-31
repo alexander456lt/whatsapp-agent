@@ -5,6 +5,8 @@ const assert = require('node:assert/strict')
 
 const {
   normalize,
+  detectLanguage,
+  tr,
   actionHint,
   asksForLiveMonitoring,
   extractJSON,
@@ -18,18 +20,42 @@ test('normalize strips accents, case and surrounding whitespace', () => {
   assert.equal(normalize('  ¡Hólá, señor!  '), '¡hola, senor!')
 })
 
-test('smallTalkReply handles greetings and small talk without actions', () => {
-  assert.equal(smallTalkReply('Hola'), 'Hello! How can I help you?')
-  assert.equal(smallTalkReply('¡Hola!'), 'Hello! How can I help you?')
+test('detectLanguage separates Spanish from English without false positives', () => {
+  assert.equal(detectLanguage('Hola'), 'es')
+  assert.equal(detectLanguage('¿Cómo estás?'), 'es')
+  assert.equal(detectLanguage('lista las tareas'), 'es')
+  assert.equal(detectLanguage('lee los mensajes de La Familia'), 'es')
+  assert.equal(detectLanguage('Hello'), 'en')
+  assert.equal(detectLanguage('read messages from La Familia'), 'en')
+  assert.equal(detectLanguage('Good morning'), 'en')
+  assert.equal(detectLanguage(''), 'en')
+})
+
+test('tr picks the localized string', () => {
+  assert.equal(tr('en', 'Hello', 'Hola'), 'Hello')
+  assert.equal(tr('es', 'Hello', 'Hola'), 'Hola')
+})
+
+test('smallTalkReply handles greetings in the user language without actions', () => {
+  assert.equal(smallTalkReply('Hola'), '¡Hola! ¿En qué puedo ayudarte?')
+  assert.equal(smallTalkReply('¡Hola!'), '¡Hola! ¿En qué puedo ayudarte?')
   assert.equal(smallTalkReply('Good morning'), 'Hello! How can I help you?')
   assert.equal(
     smallTalkReply('Hola, ¿cómo estás?'),
-    "I'm doing well, thanks! How can I help you?"
+    '¡Estoy bien, gracias! ¿En qué puedo ayudarte?'
+  )
+  assert.equal(
+    smallTalkReply('Gracias!'),
+    '¡De nada! ¿Puedo ayudarte con algo más?'
+  )
+  assert.equal(
+    smallTalkReply('adiós'),
+    '¡Adiós! Aquí estaré si necesitas algo.'
   )
   assert.equal(smallTalkReply('Thanks!'), "You're welcome! Anything else I can help you with?")
-  assert.equal(smallTalkReply('adiós'), 'Goodbye! I will be here if you need anything.')
   assert.equal(smallTalkReply('ok'), 'Got it. How can I help you?')
 
+  assert.equal(smallTalkReply('Bonjour'), null)
   assert.equal(smallTalkReply('Read the messages from Juan'), null)
   assert.equal(smallTalkReply('Hola, lee los mensajes de Juan'), null)
   assert.equal(smallTalkReply('notify me when Ana writes'), null)

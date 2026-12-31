@@ -10,6 +10,44 @@ function normalize(text) {
     .trim()
 }
 
+const SPANISH_WORDS = new Set([
+  'hola', 'buenas', 'buenos', 'dias', 'tardes', 'noches', 'gracias', 'adios',
+  'chao', 'como', 'estas', 'estan', 'tal', 'cuando', 'donde', 'quien',
+  'cual', 'cuales', 'lista', 'listar', 'muestra', 'muestrame', 'ver', 'lee',
+  'leer', 'resumen', 'resumir', 'mensajes', 'mensaje', 'recientes', 'tareas',
+  'tarea', 'cancela', 'cancelar', 'elimina', 'eliminar', 'borra', 'borrar',
+  'crea', 'crear', 'envia', 'enviar', 'manda', 'mandar', 'avisa', 'avisame',
+  'notifica', 'notificame', 'dime', 'alerta', 'alertame', 'escribe', 'escriba',
+  'escriben', 'escribiendo', 'monitorea', 'vigila', 'respuesta', 'automatica',
+  'automatico', 'responde', 'responder', 'automaticamente', 'grupo', 'contacto',
+  'persona', 'quiero', 'puedes', 'puedo', 'haz', 'hazme', 'favor', 'estoy',
+  'bien', 'necesito', 'ayuda', 'ayudame', 'sabes', 'hacer', 'funciona',
+  'funcionas', 'idioma', 'espanol', 'ingles', 'vale', 'listo', 'entendido',
+  'perfecto', 'acuerdo', 'mucho', 'gusto', 'encantado', 'dame', 'mira'
+])
+
+const SPANISH_PARTICLES = new Set([
+  'de', 'del', 'la', 'las', 'el', 'los', 'un', 'una', 'unos', 'unas', 'mi',
+  'mis', 'tu', 'tus', 'su', 'sus', 'por', 'para', 'con', 'sin', 'en', 'al',
+  'si', 'que'
+])
+
+function detectLanguage(text) {
+  const raw = String(text || '')
+  if (/[áéíóúüñ¿¡]/i.test(raw)) return 'es'
+  const words = normalize(raw)
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  if (words.some(word => SPANISH_WORDS.has(word))) return 'es'
+  const particles = words.filter(word => SPANISH_PARTICLES.has(word)).length
+  return particles >= 2 ? 'es' : 'en'
+}
+
+function tr(lang, english, spanish) {
+  return lang === 'es' ? spanish : english
+}
+
 function actionHint(text) {
   const t = normalize(text)
 
@@ -115,44 +153,57 @@ function cleanSmallTalkText(text) {
 function smallTalkReply(text) {
   const clean = cleanSmallTalkText(text)
   if (!clean) return null
+  const lang = detectLanguage(text)
 
   if (
-    /^(?:(?:hola|hello|hi|hey) )?(?:how are you(?: doing)?|hows it going|how is it going|whats up|como estas|que tal|como te va|como andas)(?: (?:today|hoy))?$/.test(
+    /^(?:(?:hola|hello|hi|hey|buenas) )?(?:how are you(?: doing)?|hows it going|how is it going|whats up|como estas|que tal|como te va|como andas)(?: (?:today|hoy))?$/.test(
       clean
     )
   ) {
-    return "I'm doing well, thanks! How can I help you?"
+    return tr(
+      lang,
+      "I'm doing well, thanks! How can I help you?",
+      '¡Estoy bien, gracias! ¿En qué puedo ayudarte?'
+    )
   }
   if (
-    /^(?:(?:hola|hello|hi|hey|buenas|salut|bonjour|ciao|hallo)(?: (?:there|bot|assistant|friend|amigo|amiga))?(?: |$)){1,3}$/.test(
+    /^(?:(?:hola|hello|hi|hey|buenas)(?: (?:there|bot|assistant|friend|amigo|amiga))?(?: |$)){1,3}$/.test(
       clean
     ) ||
     /^(?:good (?:morning|afternoon|evening)|buenos dias|buenas tardes|buenas noches|buen dia)$/.test(
       clean
     )
   ) {
-    return 'Hello! How can I help you?'
+    return tr(lang, 'Hello! How can I help you?', '¡Hola! ¿En qué puedo ayudarte?')
   }
   if (
-    /^(?:thanks|thank you|thanks a lot|thanks so much|thank you so much|thx|gracias|muchas gracias|mil gracias|merci)(?: (?:a lot|so much|bot))?$/.test(
+    /^(?:thanks|thank you|thanks a lot|thanks so much|thank you so much|thx|gracias|muchas gracias|mil gracias)(?: (?:a lot|so much|bot))?$/.test(
       clean
     )
   ) {
-    return "You're welcome! Anything else I can help you with?"
+    return tr(
+      lang,
+      "You're welcome! Anything else I can help you with?",
+      '¡De nada! ¿Puedo ayudarte con algo más?'
+    )
   }
   if (
     /^(?:bye|goodbye|bye bye|see you|see you later|see you soon|adios|chao|hasta luego|hasta manana|nos vemos)(?: (?:bot|friend))?$/.test(
       clean
     )
   ) {
-    return 'Goodbye! I will be here if you need anything.'
+    return tr(
+      lang,
+      'Goodbye! I will be here if you need anything.',
+      '¡Adiós! Aquí estaré si necesitas algo.'
+    )
   }
   if (
     /^(?:ok|okay|okey|vale|listo|entendido|perfecto|great|fine|got it|alright|all right|de acuerdo|sale)$/.test(
       clean
     )
   ) {
-    return 'Got it. How can I help you?'
+    return tr(lang, 'Got it. How can I help you?', 'Entendido. ¿En qué puedo ayudarte?')
   }
   return null
 }
@@ -241,6 +292,8 @@ function mentionsTaskId(message, id) {
 
 module.exports = {
   normalize,
+  detectLanguage,
+  tr,
   actionHint,
   asksForLiveMonitoring,
   extractJSON,
