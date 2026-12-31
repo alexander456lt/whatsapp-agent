@@ -1,224 +1,254 @@
-# 🤖 Agente de WhatsApp
+# 🤖 WhatsApp Agent
 
-Asistente personal para WhatsApp con inteligencia artificial. Se conecta a
-WhatsApp Web, escucha tu chat **"Mensajes a mí mismo"** y responde usando IA.
-También funciona desde la terminal y puede crear tareas: vigilar chats, avisar
-cuando alguien escribe y responder automáticamente.
+Personal WhatsApp assistant powered by AI. It connects to WhatsApp Web,
+listens to your **"Message yourself"** chat and replies using an AI provider.
+It also works from the terminal and can run persistent tasks: watch chats,
+notify you when someone writes, and send automatic replies.
 
-- **Detección automática de IA**: Ollama, LM Studio, llama.cpp, LocalAI, vLLM,
-  Jan, endpoints OpenAI-compatible y proveedores en la nube (OpenAI, Anthropic
+- **Automatic AI detection**: Ollama, LM Studio, llama.cpp, LocalAI, vLLM,
+  Jan, OpenAI-compatible endpoints and cloud providers (OpenAI, Anthropic
   Claude, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI, Cerebras,
   Fireworks, DeepInfra).
-- **Multiplataforma**: Linux, macOS y Windows.
-- **Control total por CLI**: instalar, encender, apagar, reiniciar, estado,
-  logs, QR, IA, configuración, tareas, autoarranque, diagnóstico y más.
-- **Instalación en un paso**: `node cli.js install` (o `bash install.sh`) se
-  encarga de dependencias, navegador, IA, servicio y lanzador.
-- **Sin dependencias nativas**: el CLI funciona antes de `npm install`.
+- **Cross-platform**: Linux, macOS and Windows.
+- **Full CLI control**: install, start, stop, restart, status, logs, QR, AI,
+  configuration, tasks, auto-start, diagnostics, manual page and more.
+- **One-step installation**: `whatsapp-agent install` (or `bash install.sh`)
+  handles dependencies, browser, AI, service, launcher and man page.
+- **No native dependencies**: the CLI works before `npm install`.
 
-## Instalación
+## Project location
 
-Requisitos: **Node.js 18+** y npm. Un navegador Chromium/Chrome/Brave/Edge
-(el instalador lo detecta o lo instala) y al menos un proveedor de IA
-(Ollama local, un servidor compatible o una clave API en la nube).
+The project directory is wherever the repository is cloned. The recommended
+clone location is:
 
-### Opción 1: desde el repositorio (Linux / macOS)
+```text
+~/whatsapp-agent
+```
+
+The one-command installer downloads the application to a standard user
+location when it is not run from a checkout:
+
+| Platform | Application directory | Config | Runtime data |
+|---|---|---|---|
+| Linux | `~/.local/share/whatsapp-agent` | `~/.config/whatsapp-agent/config.json` | `~/.local/share/whatsapp-agent` |
+| macOS | `~/.local/share/whatsapp-agent` | `~/.config/whatsapp-agent/config.json` | `~/Library/Application Support/whatsapp-agent` |
+| Windows | `%LOCALAPPDATA%\whatsapp-agent` | `%APPDATA%\whatsapp-agent\config.json` | `%LOCALAPPDATA%\whatsapp-agent` |
+
+Existing project-local data (`.wwebjs_auth/` and `tasks.json` next to the CLI)
+takes precedence so sessions and tasks are preserved.
+
+## Installation
+
+Requirements: **Node.js 18+** and npm. A Chromium/Chrome/Brave/Edge browser
+(the installer detects or installs it) and at least one AI provider (local
+Ollama, an OpenAI-compatible server or a cloud API key).
+
+### Option 1: from the repository (Linux / macOS)
 
 ```bash
-git clone https://github.com/TU_USUARIO/agente-whatsapp.git
-cd agente-whatsapp
+git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+cd whatsapp-agent
 bash install.sh
 ```
 
-También puedes ejecutar el CLI directamente:
+You can also run the CLI directly:
 
 ```bash
 npm install
 node cli.js install
 ```
 
-### Opción 2: desde el repositorio (Windows)
+### Option 2: from the repository (Windows)
 
 ```powershell
-git clone https://github.com/TU_USUARIO/agente-whatsapp.git
-cd agente-whatsapp
+git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+cd whatsapp-agent
 .\install.ps1
 ```
 
-O directamente con Node:
+Or directly with Node:
 
 ```powershell
 npm install
 node cli.js install
 ```
 
-### Opción 3: un solo comando desde GitHub (una vez publicado)
+### Option 3: one command from GitHub (after publishing)
 
-> Antes de publicar, sustituye `TU_USUARIO` en `install.sh` / `install.ps1`
-> (variable `REPO_URL`) o exporta `AGENTE_REPO` con la URL de tu repositorio.
+> Before publishing, replace `YOUR_GITHUB_USER` in `install.sh` / `install.ps1`
+> (the `REPO_URL` / `$RepoUrl` values) or export `WA_AGENT_REPO` with your
+> repository URL.
 
 Linux / macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TU_USUARIO/agente-whatsapp/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.sh | bash
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/TU_USUARIO/agente-whatsapp/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.ps1 | iex
 ```
 
-El script descarga el proyecto en `~/.local/share/agente-whatsapp`
-(Linux/macOS) o `%LOCALAPPDATA%\agente-whatsapp` (Windows) y ejecuta el
-instalador. Acepta los mismos argumentos que `install`, por ejemplo:
+The script downloads the project to `~/.local/share/whatsapp-agent`
+(Linux/macOS) or `%LOCALAPPDATA%\whatsapp-agent` (Windows) and runs the
+installer. It accepts the same options as `install`, for example:
 
 ```bash
 bash install.sh --yes --provider ollama --model qwen2.5:3b
 ```
 
-### Opción 4: desde npm (una vez publicado)
+Both scripts support `--help`.
+
+### Option 4: from npm (after publishing)
 
 ```bash
-npm install -g agente-whatsapp
-agente-whatsapp install
+npm install -g whatsapp-agent-cli
+whatsapp-agent install
 ```
 
-Para instalar la copia local como paquete global:
+To install a local copy globally:
 
 ```bash
 npm install -g .
-agente-whatsapp install
+whatsapp-agent install
 ```
 
-### ¿Qué hace `install`?
+### What does `install` do?
 
-1. Comprueba Node.js 18+.
-2. Detecta el navegador y, si falta, ofrece instalarlo con el gestor de
-   paquetes del sistema (`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, `brew`,
+1. Checks Node.js 18+.
+2. Detects the browser and, if missing, offers to install it with the system
+   package manager (`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, `brew`,
    `winget`).
-3. Instala las dependencias de Node (`npm install`) si faltan.
-4. Detecta los servicios de IA disponibles y deja elegir entre modo automático
-   o fijar uno. Si no hay ninguno y existe Ollama, lo arranca; si no, ofrece
-   instalarlo.
-5. Guarda la configuración en `~/.config/agente-whatsapp/config.json`
-   (`%APPDATA%\agente-whatsapp\config.json` en Windows) con permisos `600`.
-6. Configura el servicio del sistema:
-   - **Linux**: `systemd --user` (o proceso desacoplado si no hay systemd).
-   - **macOS**: `launchd` (`~/Library/LaunchAgents/com.agente-whatsapp.plist`).
-   - **Windows**: proceso en segundo plano + autoarranque en la carpeta Inicio.
-7. Crea el lanzador `agente-whatsapp` (`~/.local/bin/agente-whatsapp` en
-   Linux/macOS; `%LOCALAPPDATA%\Programs\agente-whatsapp\agente-whatsapp.cmd`
-   en Windows).
-8. En Linux activa `loginctl enable-linger` para que el agente siga funcionando
-   al cerrar sesión y aparta drop-ins antiguos de systemd que forzaban
-   `OLLAMA_URL`/`OLLAMA_MODEL` (los guarda como `.bak-...`).
-9. Arranca el agente.
+3. Installs Node dependencies (`npm install`) if missing.
+4. Detects available AI services and lets you choose automatic mode or pin one.
+   If none is found and Ollama exists, it starts it; otherwise it offers to
+   install it.
+5. Saves the configuration to `~/.config/whatsapp-agent/config.json`
+   (`%APPDATA%\whatsapp-agent\config.json` on Windows) with mode `600`.
+6. Configures the system service:
+   - **Linux**: `systemd --user` (or detached process without systemd).
+   - **macOS**: `launchd` (`~/Library/LaunchAgents/com.whatsapp-agent.plist`).
+   - **Windows**: background process + Startup folder auto-start.
+7. Creates the `whatsapp-agent` launcher
+   (`~/.local/bin/whatsapp-agent` on Linux/macOS;
+   `%LOCALAPPDATA%\Programs\whatsapp-agent\whatsapp-agent.cmd` on Windows).
+8. Installs the manual page to `~/.local/share/man/man1/whatsapp-agent.1`.
+9. On Linux, runs `loginctl enable-linger` so the agent keeps running after
+   logout and moves old systemd drop-ins that forced
+   `OLLAMA_URL`/`OLLAMA_MODEL` aside (saved as `.bak-...`).
+10. Starts the agent.
 
-Opciones útiles de `install`:
-
-```bash
-agente-whatsapp install --provider ollama --model qwen2.5:3b
-agente-whatsapp install --provider openai --api-key sk-... --model gpt-4o-mini
-agente-whatsapp install --provider anthropic --api-key sk-ant-...
-agente-whatsapp install --provider openai-compatible \
-  --url http://127.0.0.1:1234/v1 --model mi-modelo
-OPENAI_API_KEY=... agente-whatsapp install --provider openai
-agente-whatsapp install --yes --no-start      # desatendido, sin arrancar
-agente-whatsapp install --browser /ruta/al/chrome
-agente-whatsapp install --no-autostart        # sin autoarranque del sistema
-```
-
-### Primer arranque (vincular WhatsApp)
-
-Si es la primera vez, el agente muestra un QR en la terminal y lo guarda en
-`whatsapp_qr.png` (y `whatsapp_qr.txt`). Escanéalo desde **WhatsApp →
-Dispositivos vinculados → Vincular un dispositivo**. Cuando quieras verlo de
-nuevo:
+Useful `install` options:
 
 ```bash
-agente-whatsapp qr
+whatsapp-agent install --provider ollama --model qwen2.5:3b
+whatsapp-agent install --provider openai --api-key sk-... --model gpt-4o-mini
+whatsapp-agent install --provider anthropic --api-key sk-ant-...
+whatsapp-agent install --provider openai-compatible \
+  --url http://127.0.0.1:1234/v1 --model my-model
+OPENAI_API_KEY=... whatsapp-agent install --provider openai
+whatsapp-agent install --yes --no-start      # unattended, do not start
+whatsapp-agent install --browser /path/to/chrome
+whatsapp-agent install --no-autostart        # skip system auto-start
 ```
 
-Cuando el log muestre `🤖 Asistente listo`, ya puedes escribirte en
-**"Mensajes a mí mismo"**. La sesión queda guardada y los siguientes arranques
-no piden QR. Si alguna vez caduca, usa `agente-whatsapp reset`.
+### First start (link WhatsApp)
 
-## Comandos
+On the first run the agent shows a QR code in the terminal and saves it to
+`whatsapp_qr.png` (and `whatsapp_qr.txt`). Scan it from **WhatsApp →
+Linked devices → Link a device**. To show it again:
 
-Con el lanzador instalado (o usando `node cli.js <comando>`):
+```bash
+whatsapp-agent qr
+```
 
-| Comando | Qué hace |
+Once the log shows `🤖 Assistant ready`, you can message yourself in
+**"Message yourself"**. The session is stored and later starts do not ask for
+a QR code. If it ever expires, run `whatsapp-agent reset`.
+
+## Commands
+
+With the launcher installed (or using `node cli.js <command>`):
+
+| Command | What it does |
 |---|---|
-| `agente-whatsapp install` | Instala/actualiza dependencias, IA, servicio y lanzador; arranca el agente. |
-| `agente-whatsapp uninstall` | Detiene y quita el servicio y el lanzador. `--purge` borra también configuración, sesión, tareas y logs; `--yes` no pregunta. |
-| `agente-whatsapp on` / `off` | Enciende / apaga el agente. |
-| `agente-whatsapp restart` | Reinicia el agente. |
-| `agente-whatsapp status` | Servicio, IA detectada, sesión de WhatsApp y tareas (`--json`). Código de salida `0` activo, `3` inactivo. |
-| `agente-whatsapp autostart [status\|on\|off]` | Ver, activar o desactivar el autoarranque con el sistema. |
-| `agente-whatsapp logs [-f] [-n N] [--clear]` | Últimos logs, seguirlos en vivo o vaciarlos. |
-| `agente-whatsapp qr` | Muestra el QR pendiente para vincular WhatsApp. |
-| `agente-whatsapp reset [--yes]` | Aparta la sesión actual (la respalda) y pide un QR nuevo. |
-| `agente-whatsapp terminal` | Abre el chat del agente en la terminal. |
-| `agente-whatsapp ai [list]` | Lista los servicios de IA detectados. |
-| `agente-whatsapp ai auto` | Vuelve al modo automático. |
-| `agente-whatsapp ai set <id> [opts]` | Fija un proveedor (`--model`, `--url`, `--api-key`). |
-| `agente-whatsapp ai test [texto]` | Prueba el proveedor actual con un mensaje real. |
-| `agente-whatsapp config` | Ver/editar la configuración (`show`, `path`, `get`, `set`, `unset`, `reset`, `edit`). |
-| `agente-whatsapp tasks` | Lista, elimina (`remove <id>`) o limpia (`clear`) las tareas guardadas. |
-| `agente-whatsapp doctor` | Diagnóstico completo del entorno (`--json`). |
-| `agente-whatsapp completions <shell>` | Genera autocompletado para `bash`, `zsh`, `fish` o `powershell`. |
-| `agente-whatsapp version` | Muestra la versión. |
-| `agente-whatsapp help [comando]` | Ayuda general o de un comando. |
+| `whatsapp-agent install` | Install/update dependencies, AI, service, launcher and man page; start the agent. |
+| `whatsapp-agent uninstall` | Stop and remove the service, launcher and man page. `--purge` also deletes configuration, session, tasks and logs; `--yes` skips prompts. |
+| `whatsapp-agent on` / `off` | Start / stop the agent. |
+| `whatsapp-agent restart` | Restart the agent. |
+| `whatsapp-agent status` | Service, detected AI, WhatsApp session and tasks (`--json`). Exit code `0` active, `3` inactive. |
+| `whatsapp-agent autostart [status\|on\|off]` | Show, enable or disable start at login. |
+| `whatsapp-agent logs [-f] [-n N] [--clear]` | Recent logs, follow live, or empty the file. |
+| `whatsapp-agent qr` | Show the pending WhatsApp linking QR code. |
+| `whatsapp-agent reset [--yes]` | Move the current session aside (backup) and request a new QR code. |
+| `whatsapp-agent terminal` | Open the agent chat in the terminal. |
+| `whatsapp-agent ai [list]` | List detected AI services. |
+| `whatsapp-agent ai auto` | Return to automatic mode. |
+| `whatsapp-agent ai set <id> [opts]` | Pin a provider (`--model`, `--url`, `--api-key`). |
+| `whatsapp-agent ai test [text]` | Test the current provider with a real message. |
+| `whatsapp-agent config` | View/edit configuration (`show`, `path`, `get`, `set`, `unset`, `reset`, `edit`). |
+| `whatsapp-agent tasks` | List, remove (`remove <id>`) or clear (`clear`) saved tasks. |
+| `whatsapp-agent doctor` | Full environment diagnostics (`--json`). |
+| `whatsapp-agent man` | Open the manual page (`--path` prints the source path). |
+| `whatsapp-agent completions <shell>` | Generate completions for `bash`, `zsh`, `fish` or `powershell`. |
+| `whatsapp-agent version` | Show the version. |
+| `whatsapp-agent help [command]` | General help or help for one command. |
 
-Alias en español disponibles: `instalar`, `desinstalar`, `encender`, `apagar`,
-`reiniciar`, `estado`, `registro`, `chat`, `ia`, `configuracion`, `tareas`,
-`autoarranque`, `diagnostico`, `completar`.
-
-Ejemplos:
+Every command has its own help page:
 
 ```bash
-agente-whatsapp status
-agente-whatsapp off && agente-whatsapp on
-agente-whatsapp logs -f
-agente-whatsapp ai set ollama --model gemma3:4b
-agente-whatsapp ai test "Responde: hola"
-agente-whatsapp config set timeoutMs 120000
-agente-whatsapp tasks list
-agente-whatsapp doctor
-agente-whatsapp completions bash >> ~/.bashrc
-agente-whatsapp uninstall --purge --yes
+whatsapp-agent <command> -h
+whatsapp-agent <command> --help
+whatsapp-agent help <command>
 ```
 
-Guía completa de comandos: [docs/CLI.md](docs/CLI.md).
+Examples:
 
-## Detección automática de IA
+```bash
+whatsapp-agent status
+whatsapp-agent off && whatsapp-agent on
+whatsapp-agent logs -f
+whatsapp-agent ai set ollama --model gemma3:4b
+whatsapp-agent ai test "Reply: hello"
+whatsapp-agent config set timeoutMs 120000
+whatsapp-agent tasks list
+whatsapp-agent doctor
+whatsapp-agent man
+whatsapp-agent completions bash >> ~/.bashrc
+whatsapp-agent uninstall --purge --yes
+```
 
-Con `provider: "auto"` (por defecto) el agente sondea los servicios y elige el
-primero disponible, con este orden aproximado:
+Full command reference: [docs/CLI.md](docs/CLI.md).
 
-1. **Ollama**: `http://127.0.0.1:11434`, `http://127.0.0.1:11435` y las
-   URLs indicadas en `OLLAMA_URL`/`OLLAMA_HOST`.
-2. **Servidores locales OpenAI-compatible**: LM Studio (`1234`), llama.cpp y
+## Automatic AI detection
+
+With `provider: "auto"` (default) the agent probes services and picks the
+first available one, in roughly this order:
+
+1. **Ollama**: `http://127.0.0.1:11434`, `http://127.0.0.1:11435` and URLs set
+   in `OLLAMA_URL`/`OLLAMA_HOST`.
+2. **Local OpenAI-compatible servers**: LM Studio (`1234`), llama.cpp and
    LocalAI (`8080`), vLLM (`8000`), Jan (`1337`).
-3. **Endpoint personalizado**: `--url`, `AI_URL` o `config.url`.
-4. **Nube** si hay clave en el entorno o en la configuración: OpenAI,
+3. **Custom endpoint**: `--url`, `AI_URL` or `config.url`.
+4. **Cloud** when a key exists in the environment or configuration: OpenAI,
    Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI,
-   Cerebras, Fireworks y DeepInfra.
+   Cerebras, Fireworks and DeepInfra.
 
-Si un proveedor falla al responder, se prueba con las alternativas detectadas
-y se vuelve a detectar por si el servicio arrancó o cambió de modelo. El modelo
-se elige automáticamente (en Ollama prefiere `qwen2.5:3b` si está disponible).
+If a provider fails to answer, the next detected alternative is tried and
+detection runs again in case a service started or changed model. The model is
+picked automatically (for Ollama, `qwen2.5:3b` is preferred when available).
 
-Lista completa de proveedores, variables de entorno y ejemplos:
-[docs/PROVEEDORES_IA.md](docs/PROVEEDORES_IA.md).
+Full provider list, environment variables and examples:
+[docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
 
-## Configuración
+## Configuration
 
-Archivo: `~/.config/agente-whatsapp/config.json` en Linux/macOS,
-`%APPDATA%\agente-whatsapp\config.json` en Windows (se puede cambiar con
-`AGENTE_CONFIG`). Se puede editar con `agente-whatsapp config edit` o
-`agente-whatsapp config set`.
+File: `~/.config/whatsapp-agent/config.json` on Linux/macOS,
+`%APPDATA%\whatsapp-agent\config.json` on Windows (override with
+`WA_AGENT_CONFIG`). Edit it with `whatsapp-agent config edit` or
+`whatsapp-agent config set`.
 
 ```json
 {
@@ -236,180 +266,180 @@ Archivo: `~/.config/agente-whatsapp/config.json` en Linux/macOS,
 }
 ```
 
-- `provider`: `auto` o un id concreto (`ollama`, `openai`, `anthropic`,
+- `provider`: `auto` or a specific id (`ollama`, `openai`, `anthropic`,
   `gemini`, `openrouter`, `groq`, `deepseek`, `mistral`, `together`, `xai`,
   `cerebras`, `fireworks`, `deepinfra`, `lmstudio`, `llamacpp`, `vllm`, `jan`,
   `localai`, `custom`).
-- `model`, `url`, `apiKey`: valores globales (se usan en modo `auto`/`custom`).
-- `providers.<id>`: ajustes específicos de cada proveedor (tienen prioridad).
-- `fallback`: si es `false`, solo se usa el proveedor fijado.
-- `timeoutMs`: tiempo máximo por petición a la IA (por defecto `60000`).
-- `browserPath`: navegador para WhatsApp Web.
+- `model`, `url`, `apiKey`: global values (used in `auto`/`custom` mode).
+- `providers.<id>`: provider-specific settings (take priority).
+- `fallback`: when `false`, only the pinned provider is used.
+- `timeoutMs`: maximum time per AI request (default `60000`).
+- `browserPath`: browser for WhatsApp Web.
 
-Rutas de datos (sesión, tareas, QR, logs, PID): en instalaciones nuevas viven
-en la carpeta de datos del usuario (`~/.config/agente-whatsapp/datos/` o
-`%APPDATA%\agente-whatsapp\datos\`). Si el proyecto ya tenía `.wwebjs_auth` o
-`tareas.json` locales (instalaciones antiguas), se siguen usando para conservar
-la sesión. Se puede forzar con `AGENTE_DATA_DIR`.
+Data paths (session, tasks, QR, logs, PID): fresh installs use the user data
+folder (`~/.local/share/whatsapp-agent/` on Linux,
+`~/Library/Application Support/whatsapp-agent/` on macOS,
+`%LOCALAPPDATA%\whatsapp-agent\` on Windows). If the project already contains
+local `.wwebjs_auth/` or `tasks.json` (checkout installs), those are used so
+the session is preserved. Override with `WA_AGENT_DATA_DIR`.
 
-Detalles por sistemas operativos: [docs/PLATAFORMAS.md](docs/PLATAFORMAS.md).
+Platform details: [docs/PLATFORMS.md](docs/PLATFORMS.md).
 
-## Uso
+## Usage
 
-### Desde WhatsApp
+### From WhatsApp
 
-Escríbete en el chat **"Mensajes a mí mismo"** (tu número con la etiqueta
-"(Tú)").
+Write to yourself in the **"Message yourself"** chat (your number labelled
+"(You)").
 
-### Desde el terminal
+### From the terminal
 
 ```bash
-agente-whatsapp terminal
+whatsapp-agent terminal
 ```
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `/ayuda` | Muestra la ayuda. |
-| `/tareas` | Lista las tareas activas. |
-| `/ia` | Muestra los servicios de IA detectados y cuál está activo. |
-| `/aviso <texto>` | Envía un aviso de prueba al chat propio. |
-| `/salir` | Cierra el chat de terminal. |
+| `/help` | Show help. |
+| `/tasks` | List active tasks. |
+| `/ai` | Show detected AI services and which one is active. |
+| `/notice <text>` | Send a test notice to your own chat. |
+| `/quit` | Close the terminal chat. |
 
-Todo lo que no sea un comando se le envía al asistente.
+Anything that is not a command is sent to the assistant.
 
-### Tareas
+### Tasks
 
-| Lo que pides | Qué hace |
+| What you ask | What it does |
 |---|---|
-| `vigila el grupo Grado 11` | Avisa de cada mensaje nuevo en ese chat. |
-| `muéstrame qué están escribiendo en Grado 11` | Igual: crea una vigilancia en vivo. |
-| `avísame cuando Luis escriba en Grado 11` | Avisa solo cuando esa persona escriba. |
-| `responde automáticamente en Grado 11 con: estoy ocupado` | Responde solo con ese texto (máximo una vez cada 30 s). |
-| `lista mis tareas` | Muestra las tareas y sus IDs. |
-| `cancela la tarea T1` | Elimina la tarea con ese ID. |
+| `watch the Grade 11 group` | Notify on every new message in that chat. |
+| `show me what they are writing in Grade 11` | Same: creates a live watch task. |
+| `notify me when Luis writes in Grade 11` | Notify only when that person writes. |
+| `reply automatically in Grade 11 with: I am busy` | Send only that fixed text (at most once every 30 s). |
+| `list my tasks` | Show tasks and their IDs. |
+| `cancel task T1` | Remove the task with that ID. |
 
-Los avisos llegan al chat propio con el prefijo `🔔` y también aparecen en el
-terminal si lo tienes abierto. Las tareas se guardan en `tareas.json` y
-sobreviven a los reinicios. También se pueden gestionar con
-`agente-whatsapp tasks`.
+Notices arrive in your own chat with the `🔔` prefix and also appear in the
+terminal if it is open. Tasks are stored in `tasks.json` and survive restarts.
+They can also be managed with `whatsapp-agent tasks`.
 
-## Seguridad
+## Security
 
-- Solo atiende mensajes escritos en **"Mensajes a mí mismo"**.
-- Para enviar un mensaje a otra persona o grupo siempre pide confirmación
-  (`sí` / `no`).
-- Las respuestas automáticas usan un texto fijo; no obedecen instrucciones
-  que lleguen dentro de mensajes de terceros.
-- La sesión de WhatsApp se guarda en `.wwebjs_auth/`; no compartas esa carpeta.
-- `config.json` puede contener claves API (permisos `600`); no lo compartas.
-  `agente-whatsapp config show` las enmascara por defecto.
-- El archivo `.gitignore` excluye configuración, sesión, tareas, logs, QR y
-  `node_modules` para que no se suban al repositorio.
+- Only handles messages written in **"Message yourself"**.
+- Sending a message to another person or group always asks for confirmation
+  (`yes` / `no`).
+- Automatic replies use a fixed text; they never obey instructions found in
+  third-party messages.
+- The WhatsApp session is stored in `.wwebjs_auth/`; do not share that folder.
+- `config.json` may contain API keys (mode `600`); do not share it.
+  `whatsapp-agent config show` masks keys by default.
+- `.gitignore` excludes configuration, session, tasks, logs, QR files and
+  `node_modules` so they are not committed.
 
-Más detalles en [SECURITY.md](SECURITY.md).
+More details in [SECURITY.md](SECURITY.md).
 
-## Desarrollo
+## Development
 
 ```bash
-git clone https://github.com/TU_USUARIO/agente-whatsapp.git
-cd agente-whatsapp
+git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+cd whatsapp-agent
 npm install
-npm test          # pruebas con node:test (sin servicios externos)
+npm test          # node:test suite (no external services)
 node cli.js --help
 node cli.js doctor
 ```
 
-Las pruebas cubren configuración/rutas, detección y llamadas a proveedores de
-IA con servidores simulados, generación de unidades systemd/plist/VBS/XDG y
-comandos del CLI. El CI (`.github/workflows/ci.yml`) las ejecuta en Linux,
-macOS y Windows con Node 18, 20 y 22.
+Tests cover configuration/paths, AI provider detection and calls against mock
+servers, systemd/plist/VBS/XDG generation and CLI commands. CI
+(`.github/workflows/ci.yml`) runs them on Linux, macOS and Windows with Node
+18, 20 and 22.
 
-Guía de contribución: [CONTRIBUTING.md](CONTRIBUTING.md).
+Contribution guide: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Publicar en GitHub
+### Publishing to GitHub
 
-El repositorio local ya está inicializado en la rama `main` con un commit
-inicial (sin remoto). Para publicarlo, crea el repositorio en tu cuenta y sube
+The local repository is initialized on branch `main` with an initial commit
+(no remote). To publish it, create the repository in your account and push
 `main`:
 
 ```bash
-# Con GitHub CLI autenticado (gh auth login):
-gh repo create agente-whatsapp --public --source=. --remote=origin --push
+# With an authenticated GitHub CLI (gh auth login):
+gh repo create whatsapp-agent-cli --public --source=. --remote=origin --push
 
-# O sin gh: crea el repo vacío en github.com y luego:
-git remote add origin https://github.com/TU_USUARIO/agente-whatsapp.git
+# Or without gh: create an empty repo on github.com, then:
+git remote add origin https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
 git push -u origin main
 ```
 
-Después del primer push, edita `REPO_URL` en `install.sh` e `install.ps1`
-(o usa `AGENTE_REPO`) y, si quieres publicar en npm:
+After the first push, update `REPO_URL` in `install.sh` and `$RepoUrl` in
+`install.ps1` (or use `WA_AGENT_REPO`) and, if you want to publish to npm:
 
 ```bash
 npm login
 npm publish --access public
 ```
 
-Cambios por versión: [CHANGELOG.md](CHANGELOG.md).
+Version history: [CHANGELOG.md](CHANGELOG.md).
 
-## Problemas comunes
+## Troubleshooting
 
 **`Cannot find module 'whatsapp-web.js'`**
 
 ```bash
-agente-whatsapp install --force
+whatsapp-agent install --force
 ```
 
-**`Failed to launch the browser process` o no aparece el QR**
+**`Failed to launch the browser process` or no QR code appears**
 
-Revisa el navegador detectado con `agente-whatsapp doctor` o indica otra ruta:
+Check the detected browser with `whatsapp-agent doctor` or set another path:
 
 ```bash
-agente-whatsapp install --browser /ruta/al/chrome
+whatsapp-agent install --browser /path/to/chrome
 ```
 
-**No hay ningún servicio de IA detectado**
+**No AI service detected**
 
 ```bash
-agente-whatsapp status
-agente-whatsapp ai
-# Si usas Ollama:
+whatsapp-agent status
+whatsapp-agent ai
+# If you use Ollama:
 systemctl --user status ollama   # Linux
 ollama pull qwen2.5:3b
-# O configura una clave en la nube:
-OPENAI_API_KEY=... agente-whatsapp install --provider openai
+# Or configure a cloud key:
+OPENAI_API_KEY=... whatsapp-agent install --provider openai
 ```
 
-**El agente no responde / quiero reiniciar**
+**The agent does not respond / I want to restart it**
 
 ```bash
-agente-whatsapp status
-agente-whatsapp logs -n 100
-agente-whatsapp restart
+whatsapp-agent status
+whatsapp-agent logs -n 100
+whatsapp-agent restart
 ```
 
-**No pide QR pero no conecta / sesión corrupta**
+**No QR prompt but it does not connect / corrupted session**
 
 ```bash
-agente-whatsapp reset
-agente-whatsapp qr
+whatsapp-agent reset
+whatsapp-agent qr
 ```
 
-**Dos instancias / perfil bloqueado**
+**Two instances / profile locked**
 
 ```bash
-agente-whatsapp off
-# si quedó un proceso huérfano:
-pkill -f "agente_whatsapp.js"       # Linux/macOS
-taskkill /IM node.exe /F            # Windows (solo si es el único agente Node)
-agente-whatsapp on
+whatsapp-agent off
+# if an orphan process remains:
+pkill -f "agent.js"                 # Linux/macOS
+taskkill /IM node.exe /F            # Windows (only if it is the only Node agent)
+whatsapp-agent on
 ```
 
-**`agente-whatsapp` no se encuentra en el PATH**
+**`whatsapp-agent` is not found in PATH**
 
-Añade `~/.local/bin` a tu PATH (Linux/macOS) o
-`%LOCALAPPDATA%\Programs\agente-whatsapp` (Windows), o usa
-`node cli.js` desde la carpeta del proyecto.
+Add `~/.local/bin` to your PATH (Linux/macOS) or
+`%LOCALAPPDATA%\Programs\whatsapp-agent` (Windows), or run `node cli.js` from
+the project folder.
 
-## Licencia
+## License
 
-MIT © 2026 Agente WhatsApp contributors. Ver [LICENSE](LICENSE).
+MIT © 2026 WhatsApp Agent contributors. See [LICENSE](LICENSE).

@@ -1,13 +1,14 @@
-# Instalador del Agente de WhatsApp para Windows.
+# WhatsApp Agent installer for Windows.
 #
-# Uso local (PowerShell 5+):
-#   .\install.ps1 [opciones de install]
-# Uso remoto (una vez publicado el repo):
-#   irm https://raw.githubusercontent.com/TU_USUARIO/agente-whatsapp/main/install.ps1 | iex
+# Local usage (PowerShell 5+):
+#   .\install.ps1 [install options]
 #
-# Si el repositorio no está en TU_USUARIO/agente-whatsapp, exporta AGENTE_REPO
-# o edita $RepoUrl antes de publicar:
-#   $env:AGENTE_REPO = 'https://github.com/mi-usuario/mi-repo.git'; .\install.ps1
+# Remote usage (after publishing the repository):
+#   irm https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.ps1 | iex
+#
+# If your repository is not at YOUR_GITHUB_USER/whatsapp-agent, export
+# WA_AGENT_REPO or edit $RepoUrl before publishing:
+#   $env:WA_AGENT_REPO = 'https://github.com/my-user/my-repo.git'; .\install.ps1
 
 param(
   [Parameter(ValueFromRemainingArguments = $true)]
@@ -16,72 +17,110 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$RepoUrl = if ($env:AGENTE_REPO) { $env:AGENTE_REPO } else { 'https://github.com/TU_USUARIO/agente-whatsapp.git' }
-$Destino = if ($env:AGENTE_DIR) { $env:AGENTE_DIR } else { Join-Path $env:LOCALAPPDATA 'agente-whatsapp' }
+function Show-Usage {
+  @'
+WhatsApp Agent installer for Windows
+
+Usage:
+  .\install.ps1 [options]
+
+Downloads the project into %LOCALAPPDATA%\whatsapp-agent when run outside a
+repository checkout, or uses the current checkout in place, then runs
+"node cli.js install" with the remaining options.
+
+Options:
+  -h, --help        Show this help and exit
+
+All other options are passed to "whatsapp-agent install":
+  --provider <id>   AI provider (auto, ollama, openai, anthropic, ...)
+  --model <name>    Model to use
+  --url <url>       Custom Ollama or OpenAI-compatible endpoint
+  --api-key <key>   API key for the provider
+  --browser <path>  Browser executable for WhatsApp Web
+  --no-start        Configure without starting the service
+  --no-autostart    Skip system startup registration
+  --force           Reinstall Node dependencies
+  -y, --yes         Unattended mode (do not ask questions)
+
+Environment:
+  WA_AGENT_REPO     Git repository URL (default below)
+  WA_AGENT_DIR      Installation directory when downloading
+                    (default: %LOCALAPPDATA%\whatsapp-agent)
+'@ | Write-Host
+}
+
+if ($InstallArgs -contains '-h' -or $InstallArgs -contains '--help' -or $InstallArgs -contains '-Help') {
+  Show-Usage
+  exit 0
+}
+$InstallArgs = @($InstallArgs | Where-Object { $_ -ne '--help' -and $_ -ne '-h' })
+
+$RepoUrl = if ($env:WA_AGENT_REPO) { $env:WA_AGENT_REPO } else { 'https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git' }
+$Destination = if ($env:WA_AGENT_DIR) { $env:WA_AGENT_DIR } else { Join-Path $env:LOCALAPPDATA 'whatsapp-agent' }
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Write-Error 'Node.js 18+ es necesario. Instálalo desde https://nodejs.org'
+  Write-Error 'Node.js 18+ is required. Install it from https://nodejs.org'
   exit 1
 }
 
 $NodeMajor = [int](node -p 'process.versions.node.split(".")[0]')
 if ($NodeMajor -lt 18) {
-  Write-Error "Se requiere Node.js 18 o superior (tienes $(node -v))."
+  Write-Error "Node.js 18 or newer is required (you have $(node -v))."
   exit 1
 }
 
-$Proyecto = $null
-$RaizScript = $null
+$Project = $null
+$ScriptRoot = $null
 if ($PSScriptRoot) {
-  $RaizScript = Split-Path -Parent $MyInvocation.MyCommand.Path
-  if ((Test-Path (Join-Path $RaizScript 'cli.js')) -and (Test-Path (Join-Path $RaizScript 'package.json'))) {
-    $Proyecto = $RaizScript
+  $ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+  if ((Test-Path (Join-Path $ScriptRoot 'cli.js')) -and (Test-Path (Join-Path $ScriptRoot 'package.json'))) {
+    $Project = $ScriptRoot
   }
 }
 
-if (-not $Proyecto) {
-  Write-Host "Descargando Agente de WhatsApp en $Destino ..."
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Destino) | Out-Null
+if (-not $Project) {
+  Write-Host "Downloading WhatsApp Agent to $Destination ..."
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Destination) | Out-Null
 
-  if ((Test-Path (Join-Path $Destino 'cli.js')) -and (Test-Path (Join-Path $Destino '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
-    Push-Location $Destino
+  if ((Test-Path (Join-Path $Destination 'cli.js')) -and (Test-Path (Join-Path $Destination '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    Push-Location $Destination
     git pull --ff-only *> $null
     $PullOk = ($LASTEXITCODE -eq 0)
     Pop-Location
     if ($PullOk) {
-      $Proyecto = $Destino
+      $Project = $Destination
     } else {
-      Remove-Item -Recurse -Force $Destino
+      Remove-Item -Recurse -Force $Destination
     }
   }
 
-  if (-not $Proyecto) {
-    if (Test-Path $Destino) { Remove-Item -Recurse -Force $Destino }
+  if (-not $Project) {
+    if (Test-Path $Destination) { Remove-Item -Recurse -Force $Destination }
     if (Get-Command git -ErrorAction SilentlyContinue) {
-      git clone --depth 1 $RepoUrl $Destino
+      git clone --depth 1 $RepoUrl $Destination
       if ($LASTEXITCODE -ne 0) {
-        Write-Error "No se pudo clonar $RepoUrl"
+        Write-Error "Could not clone $RepoUrl"
         exit 1
       }
     } else {
-      $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("agente-whatsapp-" + [guid]::NewGuid().ToString('N'))
+      $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("whatsapp-agent-" + [guid]::NewGuid().ToString('N'))
       $Zip = "$Tmp.zip"
       $ZipUrl = ($RepoUrl -replace '\.git$', '') + '/archive/refs/heads/main.zip'
-      Write-Host "Descargando $ZipUrl ..."
+      Write-Host "Downloading $ZipUrl ..."
       Invoke-WebRequest -Uri $ZipUrl -OutFile $Zip -UseBasicParsing
       Expand-Archive -Path $Zip -DestinationPath $Tmp -Force
-      $Extraido = Get-ChildItem -Path $Tmp -Directory | Select-Object -First 1
-      if (-not $Extraido) {
-        Write-Error 'No se pudo extraer el archivo descargado.'
+      $Extracted = Get-ChildItem -Path $Tmp -Directory | Select-Object -First 1
+      if (-not $Extracted) {
+        Write-Error 'Could not extract the downloaded archive.'
         exit 1
       }
-      Move-Item -Path $Extraido.FullName -Destination $Destino
+      Move-Item -Path $Extracted.FullName -Destination $Destination
       Remove-Item -Recurse -Force $Tmp, $Zip -ErrorAction SilentlyContinue
     }
-    $Proyecto = $Destino
+    $Project = $Destination
   }
 }
 
-Set-Location $Proyecto
+Set-Location $Project
 & node cli.js install @InstallArgs
 exit $LASTEXITCODE

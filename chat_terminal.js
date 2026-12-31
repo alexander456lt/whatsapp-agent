@@ -1,93 +1,102 @@
 #!/usr/bin/env node
+'use strict'
+
 const net = require('net')
 const readline = require('readline')
-const { rutaSocketTerminal } = require('./config')
+const { socketPath } = require('./config')
 
-const SOCKET = rutaSocketTerminal()
+const SOCKET = socketPath()
 
 const rl = readline.createInterface({
   input: process.stdin,
   output: process.stdout,
-  prompt: 'Tú> '
+  prompt: 'You> '
 })
 
 let socket = null
-let esperando = false
-let lineasEnEspera = []
-let cerrando = false
+let waiting = false
+let pendingLines = []
+let closing = false
 
-function mostrarPrompt() {
-  if (!esperando && !cerrando) rl.prompt()
+function showPrompt() {
+  if (!waiting && !closing) rl.prompt()
 }
 
-function enviar(texto) {
-  if (!socket || socket.destroyed) {
-    console.log('❌ Sin conexión con el agente. ¿Está activo el servicio?')
+function send(text) {
+  if (closing) return
+  if (!socket || socket.destroyed || !socket.writable) {
+    console.log('❌ Not connected to the agent. Is the service running?')
     return
   }
-  esperando = true
-  socket.write(JSON.stringify({ tipo: 'mensaje', texto }) + '\n')
+  waiting = true
+  socket.write(JSON.stringify({ type: 'message', text }) + '\n')
 }
 
-function procesarLinea(linea) {
-  if (!linea.trim()) return
-
-  if (/^\/(salir|exit|quit)$/i.test(linea.trim())) {
-    cerrando = true
-    console.log('👋 Hasta luego.')
-    if (socket) socket.end()
-    rl.close()
-    return
-  }
-
-  if (esperando) {
-    lineasEnEspera.push(linea)
-    return
-  }
-
-  enviar(linea)
+function close() {
+  closing = true
+  pendingLines = []
+  if (socket) socket.end()
+  rl.close()
 }
 
-function conectar() {
+function handleLine(line) {
+  if (!line.trim()) return
+
+  if (/^\/(quit|exit)$/i.test(line.trim())) {
+    console.log('👋 Goodbye.')
+    close()
+    return
+  }
+
+  if (waiting) {
+    pendingLines.push(line)
+    return
+  }
+
+  send(line)
+}
+
+function connect() {
   socket = net.connect(SOCKET)
   socket.setEncoding('utf8')
 
   let buffer = ''
 
   socket.on('connect', () => {
-    console.log('💬 Conectado al agente de WhatsApp.')
-    console.log('   Escribe /ayuda para ver comandos. /salir para cerrar.\n')
+    console.log('💬 Connected to the WhatsApp agent.')
+    console.log('   Type /help to see commands. /quit to close.\n')
     rl.prompt()
   })
 
   socket.on('data', chunk => {
     buffer += chunk
-    let indice
-    while ((indice = buffer.indexOf('\n')) >= 0) {
-      const linea = buffer.slice(0, indice).trim()
-      buffer = buffer.slice(indice + 1)
-      if (!linea) continue
+    let index
+    while ((index = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, index).trim()
+      buffer = buffer.slice(index + 1)
+      if (!line) continue
 
-      let datos
+      let data
       try {
-        datos = JSON.parse(linea)
+        data = JSON.parse(line)
       } catch {
-        console.log(`\n${linea}`)
+        console.log(`\n${line}`)
         continue
       }
 
-      if (datos.tipo === 'aviso') {
-        console.log(`\n${datos.texto}`)
-        mostrarPrompt()
+      if (data.type === 'notice') {
+        console.log(`\n${data.text}`)
+        showPrompt()
         continue
       }
 
-      if (datos.tipo === 'respuesta') {
-        esperando = false
-        console.log(`\n🤖 ${datos.texto}\n`)
-        if (lineasEnEspera.length > 0) {
-          const siguiente = lineasEnEspera.shift()
-          enviar(siguiente)
+      if (data.type === 'response') {
+        waiting = false
+        console.log(`\n🤖 ${data.text}\n`)
+        if (closing) continue
+        if (pendingLines.length > 0) {
+          const next = pendingLines.shift()
+          send(next)
         } else {
           rl.prompt()
         }
@@ -96,32 +105,31 @@ function conectar() {
   })
 
   socket.on('error', err => {
+    if (closing) return
     if (err.code === 'ENOENT' || err.code === 'ECONNREFUSED') {
       console.error(
-        '❌ No pude conectar con el agente.\n' +
-          '   Comprueba que esté encendido y vuelve a intentarlo:\n' +
-          '   agente-whatsapp status\n' +
-          '   agente-whatsapp on'
+        '❌ Could not connect to the agent.\n' +
+          '   Check that it is running and try again:\n' +
+          '   whatsapp-agent status\n' +
+          '   whatsapp-agent on'
       )
     } else {
-      console.error('❌ Error de conexión:', err.message)
+      console.error('❌ Connection error:', err.message)
     }
   })
 
   socket.on('close', () => {
-    if (!cerrando) {
-      console.log('\n⚠️ El agente cerró la conexión (¿se reinició el servicio?).')
+    if (!closing) {
+      console.log('\n⚠️ The agent closed the connection (was the service restarted?).')
       rl.close()
     }
   })
 }
 
-rl.on('line', procesarLinea)
+rl.on('line', handleLine)
 rl.on('SIGINT', () => {
-  cerrando = true
-  console.log('\n👋 Hasta luego.')
-  if (socket) socket.end()
-  rl.close()
+  console.log('\n👋 Goodbye.')
+  close()
 })
 
-conectar()
+connect()

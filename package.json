@@ -1,38 +1,40 @@
 {
-  "name": "agente-whatsapp",
-  "version": "1.2.0",
-  "description": "Agente personal de WhatsApp con IA y detección automática de proveedores (Ollama, OpenAI-compatible, nube). Multiplataforma: Linux, macOS y Windows.",
+  "name": "whatsapp-agent-cli",
+  "version": "2.0.0",
+  "description": "Personal WhatsApp AI agent with automatic provider detection (Ollama, OpenAI-compatible, cloud). Cross-platform: Linux, macOS and Windows.",
   "license": "MIT",
-  "author": "Agente WhatsApp contributors",
-  "main": "agente_whatsapp.js",
+  "author": "WhatsApp Agent contributors",
+  "main": "agent.js",
   "bin": {
-    "agente-whatsapp": "./cli.js"
+    "whatsapp-agent": "./cli.js"
   },
   "files": [
-    "agente_whatsapp.js",
+    "agent.js",
     "cli.js",
     "config.js",
-    "ia.js",
-    "servicio.js",
+    "ai.js",
+    "service.js",
     "util.js",
     "chat_terminal.js",
+    "man/",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
+    "SECURITY.md",
     "docs/",
     "examples/",
     "install.sh",
     "install.ps1"
   ],
   "scripts": {
-    "start": "node agente_whatsapp.js",
+    "start": "node agent.js",
     "terminal": "node chat_terminal.js",
     "cli": "node cli.js",
     "status": "node cli.js status",
     "doctor": "node cli.js doctor",
     "setup": "node cli.js install",
-    "test": "node --test test/config.test.js test/ia.test.js test/servicio.test.js test/cli.test.js",
+    "test": "node --test test/config.test.js test/ai.test.js test/service.test.js test/cli.test.js",
     "prepublishOnly": "npm test"
   },
   "engines": {
@@ -41,7 +43,6 @@
   "keywords": [
     "whatsapp",
     "whatsapp-bot",
-    "ia",
     "ai",
     "ollama",
     "openai",
@@ -52,7 +53,6 @@
     "groq",
     "llm",
     "agent",
-    "agente",
     "cli",
     "cross-platform",
     "linux",

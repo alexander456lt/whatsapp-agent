@@ -1,66 +1,103 @@
 # Changelog
 
-El formato sigue una versión simplificada de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
-y el proyecto usa [SemVer](https://semver.org/lang/es/).
+The format follows a simplified version of
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[SemVer](https://semver.org/).
+
+## [2.0.0] - 2026-12-30
+
+### Changed
+
+- **Full English project**: package `whatsapp-agent-cli`, command
+  `whatsapp-agent`, modules `agent.js`, `ai.js`, `service.js`, `cli.js`,
+  `config.js`, `util.js` and `chat_terminal.js`, configuration directory
+  `~/.config/whatsapp-agent`, systemd unit `whatsapp-agent.service`, launchd
+  label `com.whatsapp-agent`, Windows launcher `whatsapp-agent.vbs` and
+  environment variables with the `WA_AGENT_*` prefix (`WA_AGENT_CONFIG`,
+  `WA_AGENT_CONFIG_DIR`, `WA_AGENT_DATA_DIR`, `WA_AGENT_SERVICE_MANAGER`,
+  `WA_AGENT_SOCKET`, etc.).
+- Task schema in `tasks.json`: `{ "nextId": N, "tasks": [...] }` with types
+  `watch_chat`, `notify_person` and `auto_reply`.
+- Terminal protocol uses English message keys (`type`, `text`) and commands
+  (`/help`, `/tasks`, `/notice <text>`, `/ai`, `/quit`).
+- Fresh installs store runtime data in the user data directory
+  (`~/.local/share/whatsapp-agent` on Linux,
+  `~/Library/Application Support/whatsapp-agent` on macOS,
+  `%LOCALAPPDATA%\whatsapp-agent` on Windows). Project-local data
+  (`.wwebjs_auth/`, `tasks.json`) is still used when present so existing
+  sessions are preserved.
+- Documentation, tests, installers, examples, issue templates and package
+  metadata translated to English.
+
+### Added
+
+- Per-command help: `whatsapp-agent <command> -h` / `--help` and
+  `whatsapp-agent help <command>`.
+- `man` command and a roff manual page (`man/whatsapp-agent.1`), installed to
+  `~/.local/share/man/man1/whatsapp-agent.1` by `install` and removed by
+  `uninstall`.
+- Ready-to-publish GitHub project files: README, `docs/CLI.md`,
+  `docs/PLATFORMS.md`, `docs/AI_PROVIDERS.md`, CONTRIBUTING, SECURITY,
+  LICENSE, issue templates, CI workflow and `.gitignore`.
 
 ## [1.2.0] - 2026-12-30
 
-### Añadido
+### Added
 
-- **Soporte multiplataforma** (Linux, macOS y Windows):
-  - Linux: `systemd --user`, con respaldo de proceso desacoplado y
-    autoarranque XDG si no hay systemd.
-  - macOS: `launchd` (`LaunchAgent` en `~/Library/LaunchAgents`).
-  - Windows: proceso en segundo plano + autoarranque en la carpeta Inicio.
-- Nuevos módulos `servicio.js` (gestión del servicio por plataforma) y
-  `util.js` (ejecución de procesos), sin dependencias externas.
-- Nuevos comandos del CLI: `doctor` (`--json`), `config`
+- **Cross-platform support** (Linux, macOS and Windows):
+  - Linux: `systemd --user`, with a detached process fallback and XDG
+    auto-start when systemd is unavailable.
+  - macOS: `launchd` (`LaunchAgent` in `~/Library/LaunchAgents`).
+  - Windows: background process + auto-start in the Startup folder.
+- New modules for service management by platform and process helpers, with no
+  external dependencies.
+- New CLI commands: `doctor` (`--json`), `config`
   (`show|path|get|set|unset|reset|edit`), `tasks` (`list|remove|clear`),
   `autostart` (`status|on|off`), `reset`, `ai test`, `completions`
   (`bash|zsh|fish|powershell`).
-- Scripts de instalación `install.sh` (Linux/macOS) e `install.ps1` (Windows).
-- Generación de QR PNG con la librería `qrcode` (ya no requiere `qrencode`).
-- Pruebas automatizadas con `node:test` y CI para Linux/macOS/Windows.
-- Documentación para GitHub: README, `docs/CLI.md`, `docs/PLATAFORMAS.md`,
-  `docs/PROVEEDORES_IA.md`, CONTRIBUTING, SECURITY, LICENSE, plantillas de
-  issues y `.gitignore`.
+- Installation scripts `install.sh` (Linux/macOS) and `install.ps1` (Windows).
+- QR PNG generation with the `qrcode` library (no longer requires `qrencode`).
+- Automated tests with `node:test` and CI for Linux/macOS/Windows.
+- GitHub documentation: README, `docs/CLI.md`, `docs/PLATFORMS.md`,
+  `docs/AI_PROVIDERS.md`, CONTRIBUTING, SECURITY, LICENSE, issue templates and
+  `.gitignore`.
 
-### Cambiado
+### Changed
 
-- `config.js`: rutas multiplataforma (`XDG_CONFIG_HOME`, `APPDATA`), detección
-  de navegador en Windows/macOS/Linux, y carpeta de datos del usuario por
-  defecto (conservando datos locales de instalaciones antiguas).
-- `agente_whatsapp.js`: socket de terminal multiplataforma (named pipe en
-  Windows), `LocalAuth` y caché con rutas explícitas, cierre ordenado en
-  Windows (`SIGBREAK`), sin rutas fijas de Linux.
-- `chat_terminal.js`: usa la ruta de socket compartida y mensajes de ayuda
-  independientes del sistema operativo.
-- `cli.js`: seguimiento de logs (`logs -f`) implementado en Node (sin `tail`),
-  lectura eficiente del final del log, lanzador y desinstalación por plataforma.
-- `package.json`: versión 1.2.0, licencia MIT, `files`, script `prepublishOnly`
-  y `npm test` con `node --test`.
+- `config.js`: cross-platform paths (`XDG_CONFIG_HOME`, `APPDATA`), browser
+  detection on Windows/macOS/Linux, and a per-user data folder by default
+  (keeping local data from older installs).
+- `agent.js`: cross-platform terminal socket (named pipe on Windows),
+  `LocalAuth` and cache with explicit paths, graceful shutdown on Windows
+  (`SIGBREAK`), no hardcoded Linux paths.
+- `chat_terminal.js`: uses the shared socket path and OS-independent help
+  messages.
+- `cli.js`: log following (`logs -f`) implemented in Node (no `tail`),
+  efficient reading of the end of the log, launcher and uninstall per platform.
+- `package.json`: version 1.2.0, MIT license, `files`, `prepublishOnly` script
+  and `npm test` with `node --test`.
 
-### Corregido
+### Fixed
 
-- `install` en modo `auto` respeta `config.url`/`config.apiKey` para endpoints
-  personalizados.
-- `--version` y `--help` funcionan como opciones sin comando.
-- `ai set` guarda los valores específicos en `providers.<id>` sin pisar la
-  configuración global de otros proveedores.
+- `install` in `auto` mode respects `config.url`/`config.apiKey` for custom
+  endpoints.
+- `--version` and `--help` work as options without a command.
+- `ai set` stores provider-specific values in `providers.<id>` without
+  overwriting the global settings of other providers.
 
 ## [1.1.0] - 2026-12-30
 
-### Añadido
+### Added
 
-- CLI `cli.js` con `install`, `uninstall`, `on`, `off`, `restart`, `status`,
-  `logs`, `qr`, `terminal` y `ai`.
-- Detección automática de IA con respaldo y redetección en caliente (`ia.js`):
-  Ollama, servidores locales OpenAI-compatible y proveedores en la nube.
-- Configuración en `~/.config/agente-whatsapp/config.json` (`config.js`).
-- Instalador que prepara dependencias, navegador, servicio systemd, lanzador y
-  lingering, y migra drop-ins antiguos de `OLLAMA_URL`/`OLLAMA_MODEL`.
-- Comando `/ia` en el chat de terminal y borrado del QR al vincular sesión.
+- CLI with `install`, `uninstall`, `on`, `off`, `restart`, `status`, `logs`,
+  `qr`, `terminal` and `ai`.
+- Automatic AI detection with fallback and live re-detection: Ollama, local
+  OpenAI-compatible servers and cloud providers.
+- Configuration in `~/.config/whatsapp-agent/config.json`.
+- Installer that prepares dependencies, browser, systemd service, launcher and
+  lingering, and migrates old `OLLAMA_URL`/`OLLAMA_MODEL` drop-ins.
+- `/ai` command in the terminal chat and QR cleanup after linking the session.
 
 ## [1.0.0]
 
-- Versión inicial: agente de WhatsApp con Ollama, tareas y chat de terminal.
+- Initial version: WhatsApp agent with Ollama, tasks and terminal chat.

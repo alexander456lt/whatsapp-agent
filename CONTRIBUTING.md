@@ -1,67 +1,67 @@
-# Contribuir
+# Contributing
 
-¡Gracias por tu interés en mejorar el Agente de WhatsApp!
+Thanks for your interest in improving WhatsApp Agent!
 
-## Entorno
+## Environment
 
-- Node.js 18 o superior (probado en 18/20/22 y versiones actuales).
-- Linux, macOS o Windows.
-- No hace falta navegador ni proveedor de IA para ejecutar las pruebas: los
-  proveedores se simulan con servidores HTTP locales.
+- Node.js 18 or newer (tested on 18/20/22 and current releases).
+- Linux, macOS or Windows.
+- No browser or AI provider is needed to run the tests: providers are mocked
+  with local HTTP servers.
 
 ```bash
-git clone https://github.com/TU_USUARIO/agente-whatsapp.git
-cd agente-whatsapp
+git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+cd whatsapp-agent
 npm install
 npm test
 ```
 
-## Estructura del proyecto
+## Project layout
 
-| Archivo | Responsabilidad |
+| File | Responsibility |
 |---|---|
-| `agente_whatsapp.js` | Proceso del agente: WhatsApp Web, IA, tareas, chat de terminal. |
-| `cli.js` | Interfaz de línea de comandos y todos los comandos de gestión. |
-| `config.js` | Configuración, rutas multiplataforma y detección de navegador. |
-| `ia.js` | Catálogo de proveedores de IA, detección y cliente con respaldo. |
-| `servicio.js` | Servicio por plataforma: systemd, launchd, Windows y proceso desacoplado. |
-| `util.js` | Utilidades de ejecución de procesos y esperas. |
-| `chat_terminal.js` | Cliente del chat de terminal (socket/named pipe). |
-| `test/` | Pruebas con `node:test`. |
+| `agent.js` | Agent process: WhatsApp Web, AI, tasks, terminal chat. |
+| `cli.js` | Command-line interface and all management commands. |
+| `config.js` | Configuration, cross-platform paths and browser detection. |
+| `ai.js` | AI provider catalog, detection and client with fallback. |
+| `service.js` | Service by platform: systemd, launchd, Windows and detached process. |
+| `util.js` | Process execution and wait helpers. |
+| `chat_terminal.js` | Terminal chat client (socket/named pipe). |
+| `man/whatsapp-agent.1` | Manual page source (roff). |
+| `test/` | Tests with `node:test`. |
 
-## Reglas de código
+## Code rules
 
-- CommonJS (`require`/`module.exports`) y JavaScript sin paso de compilación.
-- Módulos compartidos (`config.js`, `ia.js`, `servicio.js`, `cli.js`) usan solo
-  módulos nativos de Node para funcionar antes de `npm install`.
-- Sin rutas fijas de un sistema operativo ni comandos exclusivos de Unix en
-  código multiplataforma.
-- Mensajes de usuario y documentación en español claro; identificadores en
-  español o inglés coherentes con el archivo que se edita.
-- Mantén la compatibilidad con Node 18.
+- CommonJS (`require`/`module.exports`) and plain JavaScript with no build step.
+- Shared modules (`config.js`, `ai.js`, `service.js`, `cli.js`) use only Node
+  built-ins so they work before `npm install`.
+- No hardcoded OS-specific paths or Unix-only commands in cross-platform code.
+- User-facing messages and documentation in clear English; identifiers in
+  consistent English matching the file being edited.
+- Keep compatibility with Node 18.
 
-## Pruebas
+## Tests
 
 ```bash
 npm test
 ```
 
-- Añade pruebas para nuevas funciones o correcciones.
-- Si tocas la generación de unidades systemd, plists de launchd, VBS de Windows
-  o entradas XDG, actualiza `test/servicio.test.js`.
-- Si tocas el CLI, prueba también con un directorio temporal para no afectar tu
-  configuración real:
+- Add tests for new features or fixes.
+- If you change generation of systemd units, launchd plists, Windows VBS or
+  XDG entries, update `test/service.test.js`.
+- If you touch the CLI, also test with temporary directories so your real
+  configuration is not affected:
 
 ```bash
-AGENTE_CONFIG=/tmp/agente-config.json AGENTE_DATA_DIR=/tmp/agente-datos node cli.js config set provider ollama
+WA_AGENT_CONFIG=/tmp/wa-config.json WA_AGENT_DATA_DIR=/tmp/wa-data node cli.js config set provider ollama
 ```
 
 ## Pull requests
 
-1. Crea una rama desde `main`.
-2. Haz cambios pequeños y enfocados.
-3. Ejecuta `npm test` y, si puedes, `node cli.js doctor`.
-4. Describe qué cambia y cómo lo probaste.
+1. Create a branch from `main`.
+2. Make small, focused changes.
+3. Run `npm test` and, if possible, `node cli.js doctor`.
+4. Describe what changed and how you tested it.
 
-Al enviar una contribución aceptas que se publique bajo la licencia MIT del
-proyecto.
+By submitting a contribution you agree that it is published under the
+project's MIT license.

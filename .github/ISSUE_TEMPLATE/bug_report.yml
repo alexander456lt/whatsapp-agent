@@ -1,54 +1,55 @@
-name: 🐛 Reportar un error
-description: Algo no funciona como debería
+name: 🐛 Report a bug
+description: Something does not work as expected
 title: '[Bug]: '
 labels: ['bug']
 body:
   - type: markdown
     attributes:
       value: |
-        Gracias por reportar. Antes de enviar, revisa la salida de `agente-whatsapp doctor`
-        y **borra cualquier clave API, número de teléfono o dato personal**.
+        Thanks for reporting. Before submitting, review the output of
+        `whatsapp-agent doctor` and **remove any API keys, phone numbers or
+        personal data**.
   - type: textarea
-    id: descripcion
+    id: description
     attributes:
-      label: Descripción del problema
-      description: ¿Qué esperabas que pasara y qué pasó realmente?
+      label: Problem description
+      description: What did you expect to happen and what happened instead?
     validations:
       required: true
   - type: textarea
-    id: pasos
+    id: steps
     attributes:
-      label: Pasos para reproducirlo
+      label: Steps to reproduce
       placeholder: |
-        1. Ejecuté `agente-whatsapp ...`
+        1. I ran `whatsapp-agent ...`
         2. ...
     validations:
       required: true
   - type: textarea
     id: doctor
     attributes:
-      label: Salida de `agente-whatsapp doctor`
+      label: Output of `whatsapp-agent doctor`
       render: text
   - type: input
-    id: sistema
+    id: system
     attributes:
-      label: Sistema operativo y versión de Node
-      placeholder: 'Ej.: Windows 11, Node 20.11 / Ubuntu 24.04, Node 22'
+      label: Operating system and Node version
+      placeholder: 'E.g.: Windows 11, Node 20.11 / Ubuntu 24.04, Node 22'
     validations:
       required: true
   - type: dropdown
-    id: proveedor
+    id: provider
     attributes:
-      label: Proveedor de IA
+      label: AI provider
       options:
         - Ollama
-        - OpenAI-compatible local (LM Studio, llama.cpp, vLLM, Jan, LocalAI)
-        - OpenAI / Anthropic / Gemini / otro en la nube
-        - Ninguno detectado
-        - No aplica
+        - Local OpenAI-compatible (LM Studio, llama.cpp, vLLM, Jan, LocalAI)
+        - OpenAI / Anthropic / Gemini / other cloud
+        - None detected
+        - Not applicable
   - type: textarea
     id: logs
     attributes:
-      label: Logs relevantes
-      description: Salida de `agente-whatsapp logs -n 50` (sin datos sensibles)
+      label: Relevant logs
+      description: Output of `whatsapp-agent logs -n 50` (without sensitive data)
       render: text

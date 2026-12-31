@@ -1,0 +1,27 @@
+# Example systemd unit. The installer (`whatsapp-agent install`) generates the
+# real unit automatically at ~/.config/systemd/user/whatsapp-agent.service with
+# your absolute paths. This file is for reference only.
+#
+# For systemd: Linux with a user systemd session.
+# Alternative without systemd: the CLI uses a detached process with XDG
+# auto-start.
+
+[Unit]
+Description=WhatsApp Agent with AI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/path/to/whatsapp-agent
+ExecStartPre=/usr/bin/mkdir -p /home/YOUR_USER/.local/share/whatsapp-agent/logs
+ExecStart=/usr/bin/node /path/to/whatsapp-agent/agent.js
+Environment="WA_AGENT_CONFIG=/home/YOUR_USER/.config/whatsapp-agent/config.json"
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+StandardOutput=append:/home/YOUR_USER/.local/share/whatsapp-agent/logs/whatsapp-agent.log
+StandardError=append:/home/YOUR_USER/.local/share/whatsapp-agent/logs/whatsapp-agent.log
+
+[Install]
+WantedBy=default.target

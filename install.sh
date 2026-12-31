@@ -1,66 +1,112 @@
 #!/usr/bin/env bash
-# Instalador del Agente de WhatsApp para Linux y macOS.
+# WhatsApp Agent installer for Linux and macOS.
 #
-# Uso local:
-#   bash install.sh [opciones de install]
-# Uso remoto (una vez publicado el repo):
-#   curl -fsSL https://raw.githubusercontent.com/TU_USUARIO/agente-whatsapp/main/install.sh | bash
+# Local usage (from a repository checkout):
+#   bash install.sh [install options]
 #
-# Si el repositorio no está en TU_USUARIO/agente-whatsapp, exporta AGENTE_REPO
-# o edita REPO_URL antes de publicar:
-#   AGENTE_REPO=https://github.com/mi-usuario/mi-repo.git bash install.sh
+# Remote usage (after publishing the repository):
+#   curl -fsSL https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.sh | bash
+#
+# If your repository is not at YOUR_GITHUB_USER/whatsapp-agent, export
+# WA_AGENT_REPO or edit REPO_URL before publishing:
+#   WA_AGENT_REPO=https://github.com/my-user/my-repo.git bash install.sh
 
 set -euo pipefail
 
-REPO_URL="${AGENTE_REPO:-https://github.com/TU_USUARIO/agente-whatsapp.git}"
-DESTINO="${AGENTE_DIR:-$HOME/.local/share/agente-whatsapp}"
+usage() {
+  cat <<'EOF'
+WhatsApp Agent installer for Linux and macOS
+
+Usage:
+  bash install.sh [options]
+
+Downloads the project into ~/.local/share/whatsapp-agent when run outside a
+repository checkout, or uses the current checkout in place, then runs
+"node cli.js install" with the remaining options.
+
+Options:
+  -h, --help        Show this help and exit
+
+All other options are passed to "whatsapp-agent install":
+  --provider <id>   AI provider (auto, ollama, openai, anthropic, ...)
+  --model <name>    Model to use
+  --url <url>       Custom Ollama or OpenAI-compatible endpoint
+  --api-key <key>   API key for the provider
+  --browser <path>  Browser executable for WhatsApp Web
+  --no-start        Configure without starting the service
+  --no-autostart    Skip system auto-start registration
+  --force           Reinstall Node dependencies
+  -y, --yes         Unattended mode (do not ask questions)
+
+Environment:
+  WA_AGENT_REPO     Git repository URL (default below)
+  WA_AGENT_DIR      Installation directory when downloading
+                    (default: ~/.local/share/whatsapp-agent)
+
+Examples:
+  bash install.sh --yes --provider ollama --model qwen2.5:3b
+  WA_AGENT_REPO=https://github.com/me/whatsapp-agent.git bash install.sh
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+  esac
+done
+
+REPO_URL="${WA_AGENT_REPO:-https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git}"
+DESTINATION="${WA_AGENT_DIR:-$HOME/.local/share/whatsapp-agent}"
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "❌ Node.js 18+ es necesario. Instálalo desde https://nodejs.org" >&2
+  echo "❌ Node.js 18+ is required. Install it from https://nodejs.org" >&2
   exit 1
 fi
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 if [ "$NODE_MAJOR" -lt 18 ]; then
-  echo "❌ Se requiere Node.js 18 o superior (tienes $(node -v))." >&2
+  echo "❌ Node.js 18 or newer is required (you have $(node -v))." >&2
   exit 1
 fi
 
-# Detectar si se ejecuta desde una copia local del repositorio.
-ORIGEN=""
+# Detect whether this script is running from a local repository checkout.
+SOURCE=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
-  DIR_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if [ -f "$DIR_SCRIPT/cli.js" ] && [ -f "$DIR_SCRIPT/package.json" ]; then
-    ORIGEN="$DIR_SCRIPT"
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -f "$SCRIPT_DIR/cli.js" ] && [ -f "$SCRIPT_DIR/package.json" ]; then
+    SOURCE="$SCRIPT_DIR"
   fi
 fi
 
-PROYECTO="$ORIGEN"
-if [ -z "$PROYECTO" ]; then
-  echo "📥 Descargando Agente de WhatsApp en $DESTINO..."
-  mkdir -p "$(dirname "$DESTINO")"
+PROJECT="$SOURCE"
+if [ -z "$PROJECT" ]; then
+  echo "📥 Downloading WhatsApp Agent to $DESTINATION..."
+  mkdir -p "$(dirname "$DESTINATION")"
   if command -v git >/dev/null 2>&1; then
-    if [ -d "$DESTINO/.git" ]; then
-      git -C "$DESTINO" pull --ff-only || {
-        rm -rf "$DESTINO"
-        git clone --depth 1 "$REPO_URL" "$DESTINO"
+    if [ -d "$DESTINATION/.git" ]; then
+      git -C "$DESTINATION" pull --ff-only || {
+        rm -rf "$DESTINATION"
+        git clone --depth 1 "$REPO_URL" "$DESTINATION"
       }
     else
-      rm -rf "$DESTINO"
-      git clone --depth 1 "$REPO_URL" "$DESTINO"
+      rm -rf "$DESTINATION"
+      git clone --depth 1 "$REPO_URL" "$DESTINATION"
     fi
   else
-    TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agente-whatsapp.XXXXXX")"
+    TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/whatsapp-agent.XXXXXX")"
     trap 'rm -rf "$TMP_DIR"' EXIT
-    URL_ZIP="${REPO_URL%.git}/archive/refs/heads/main.tar.gz"
-    echo "📥 Descargando $URL_ZIP..."
-    curl -fsSL "$URL_ZIP" | tar -xz -C "$TMP_DIR"
-    rm -rf "$DESTINO"
-    mkdir -p "$DESTINO"
-    cp -R "$TMP_DIR"/*/. "$DESTINO"/
+    ZIP_URL="${REPO_URL%.git}/archive/refs/heads/main.tar.gz"
+    echo "📥 Downloading $ZIP_URL..."
+    curl -fsSL "$ZIP_URL" | tar -xz -C "$TMP_DIR"
+    rm -rf "$DESTINATION"
+    mkdir -p "$DESTINATION"
+    cp -R "$TMP_DIR"/*/. "$DESTINATION"/
   fi
-  PROYECTO="$DESTINO"
+  PROJECT="$DESTINATION"
 fi
 
-cd "$PROYECTO"
+cd "$PROJECT"
 exec node cli.js install "$@"

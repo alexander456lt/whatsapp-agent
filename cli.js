@@ -1,54 +1,54 @@
 #!/usr/bin/env node
 'use strict'
 
-// CLI de gestión del Agente de WhatsApp (Linux, macOS y Windows).
-// Comandos principales:
+// WhatsApp Agent CLI (Linux, macOS and Windows).
+// Commands:
 //   install, uninstall, on, off, restart, status, logs, qr, reset, terminal
-//   ai, config, tasks, autostart, doctor, completions, version, help
+//   ai, config, tasks, autostart, doctor, man, completions, version, help
 
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { spawn, spawnSync } = require('child_process')
+const { spawn } = require('child_process')
 const readline = require('readline')
 
 const {
-  DIR_PROYECTO,
-  DIR_CONFIG,
-  RUTA_CONFIG,
-  RUTAS,
-  CONFIG_POR_DEFECTO,
-  cargarConfig,
-  guardarConfig,
-  detectarNavegador,
-  esDirectorioEscribible,
-  existeEjecutable,
-  buscarEnPath
+  PROJECT_DIR,
+  CONFIG_DIR,
+  CONFIG_PATH,
+  PATHS,
+  DEFAULT_CONFIG,
+  loadConfig,
+  saveConfig,
+  detectBrowser,
+  findInPath
 } = require('./config')
 const {
-  PROVEEDORES_LOCALES_OPENAI,
-  PROVEEDORES_NUBE,
-  normalizarNombreProveedor,
-  detectarProveedores,
-  crearClienteIA
-} = require('./ia')
-const { obtenerBackend, fechaCompacta } = require('./servicio')
-const { ejecutar, esperar } = require('./util')
+  LOCAL_OPENAI_PROVIDERS,
+  CLOUD_PROVIDERS,
+  normalizeProviderName,
+  detectProviders,
+  createAIClient
+} = require('./ai')
+const { getBackend, compactTimestamp } = require('./service')
+const { run, sleep } = require('./util')
 
-const DIR_LOGS = RUTAS.logsDir
-const RUTA_LOG = RUTAS.log
-const RUTA_QR_TXT = RUTAS.qrTxt
-const RUTA_QR_PNG = RUTAS.qrPng
-const RUTA_TAREAS = RUTAS.tareas
-const RUTA_AUTH = RUTAS.auth
-const RUTA_SOCKET = RUTAS.socket
-const RUTA_PID = RUTAS.pid
+const LOGS_DIR = PATHS.logsDir
+const LOG_PATH = PATHS.log
+const QR_TXT_PATH = PATHS.qrTxt
+const QR_PNG_PATH = PATHS.qrPng
+const TASKS_PATH = PATHS.tasks
+const AUTH_PATH = PATHS.auth
+const SOCKET_PATH = PATHS.socket
+const PID_PATH = PATHS.pid
+
+const CLI_NAME = 'whatsapp-agent'
 
 // ---------------------------------------------------------------------------
-// Salida con color y helpers generales
+// Colored output and general helpers
 // ---------------------------------------------------------------------------
 
-function usarColor() {
+function useColor() {
   return (
     Boolean(process.stdout.isTTY) &&
     !process.env.NO_COLOR &&
@@ -56,16 +56,16 @@ function usarColor() {
   )
 }
 
-const pintar = (codigo, texto) =>
-  usarColor() ? `\x1b[${codigo}m${texto}\x1b[0m` : String(texto)
-const rojo = texto => pintar('31', texto)
-const verde = texto => pintar('32', texto)
-const amarillo = texto => pintar('33', texto)
-const azul = texto => pintar('36', texto)
-const gris = texto => pintar('90', texto)
-const negrita = texto => pintar('1', texto)
+const paint = (code, text) =>
+  useColor() ? `\x1b[${code}m${text}\x1b[0m` : String(text)
+const red = text => paint('31', text)
+const green = text => paint('32', text)
+const yellow = text => paint('33', text)
+const blue = text => paint('36', text)
+const gray = text => paint('90', text)
+const bold = text => paint('1', text)
 
-function versionPaquete() {
+function packageVersion() {
   try {
     return require('./package.json').version || '0.0.0'
   } catch {
@@ -73,245 +73,267 @@ function versionPaquete() {
   }
 }
 
-function preguntar(texto) {
+function ask(text) {
   if (!process.stdin.isTTY) return Promise.resolve('')
   return new Promise(resolve => {
     const rl = readline.createInterface({
       input: process.stdin,
       output: process.stdout
     })
-    rl.question(texto, respuesta => {
+    rl.question(text, answer => {
       rl.close()
-      resolve(String(respuesta || '').trim())
+      resolve(String(answer || '').trim())
     })
   })
 }
 
-function normalizarArgumentos(argv) {
-  const posicionales = []
-  const opciones = {}
-  const conValor = new Set([
+function normalizeArgs(argv) {
+  const positional = []
+  const options = {}
+  const withValue = new Set([
     'provider',
-    'proveedor',
     'model',
-    'modelo',
     'url',
     'api-key',
     'apikey',
     'browser',
-    'navegador',
     'lines',
-    'lineas',
     'n',
-    'key',
-    'clave'
+    'key'
   ])
   const alias = {
     y: 'yes',
     f: 'follow',
     h: 'help',
     v: 'version',
-    n: 'lines',
-    purge: 'purge'
+    n: 'lines'
   }
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith('-') || arg === '-') {
-      posicionales.push(arg)
+      positional.push(arg)
       continue
     }
     if (arg === '--') {
-      posicionales.push(...argv.slice(i + 1))
+      positional.push(...argv.slice(i + 1))
       break
     }
-    let nombre = arg.replace(/^-+/, '')
-    let valor = true
-    const eq = nombre.indexOf('=')
+    let name = arg.replace(/^-+/, '')
+    let value = true
+    const eq = name.indexOf('=')
     if (eq >= 0) {
-      valor = nombre.slice(eq + 1)
-      nombre = nombre.slice(0, eq)
-    } else if (conValor.has(nombre)) {
-      valor = argv[++i]
-      if (valor === undefined) valor = ''
+      value = name.slice(eq + 1)
+      name = name.slice(0, eq)
+    } else if (withValue.has(name)) {
+      value = argv[++i]
+      if (value === undefined) value = ''
     }
-    if (alias[nombre]) nombre = alias[nombre]
-    if (nombre === 'apikey') nombre = 'api-key'
-    if (nombre === 'modelo') nombre = 'model'
-    if (nombre === 'proveedor') nombre = 'provider'
-    if (nombre === 'navegador') nombre = 'browser'
-    if (nombre === 'lineas') nombre = 'lines'
-    if (nombre === 'clave') nombre = 'key'
-    opciones[nombre] = valor
+    if (alias[name]) name = alias[name]
+    if (name === 'apikey') name = 'api-key'
+    options[name] = value
   }
-  return { comando: posicionales[0] || '', resto: posicionales.slice(1), opciones }
+  return {
+    command: positional[0] || '',
+    rest: positional.slice(1),
+    options
+  }
 }
 
-function configConFlags(configOriginal, opciones) {
+function configWithFlags(original, options) {
   const config = {
-    ...configOriginal,
-    providers: { ...(configOriginal.providers || {}) }
+    ...original,
+    providers: { ...(original.providers || {}) }
   }
-  const proveedorFlag = opciones.provider
-    ? normalizarNombreProveedor(opciones.provider)
+  const providerFlag = options.provider
+    ? normalizeProviderName(options.provider)
     : ''
-  if (proveedorFlag) config.provider = proveedorFlag
-  if (opciones.model) config.model = opciones.model
-  if (opciones.url) config.url = opciones.url
-  if (opciones['api-key']) config.apiKey = opciones['api-key']
-  if (opciones.browser) config.browserPath = opciones.browser
+  if (providerFlag) config.provider = providerFlag
+  if (options.model) config.model = options.model
+  if (options.url) config.url = options.url
+  if (options['api-key']) config.apiKey = options['api-key']
+  if (options.browser) config.browserPath = options.browser
 
   const id =
-    proveedorFlag && proveedorFlag !== 'auto'
-      ? proveedorFlag
+    providerFlag && providerFlag !== 'auto'
+      ? providerFlag
       : config.provider && config.provider !== 'auto'
-        ? normalizarNombreProveedor(config.provider)
+        ? normalizeProviderName(config.provider)
         : ''
   if (id) {
     config.providers[id] = { ...(config.providers[id] || {}) }
-    if (opciones.model) config.providers[id].model = opciones.model
-    if (opciones.url) config.providers[id].url = opciones.url
-    if (opciones['api-key']) config.providers[id].apiKey = opciones['api-key']
+    if (options.model) config.providers[id].model = options.model
+    if (options.url) config.providers[id].url = options.url
+    if (options['api-key']) config.providers[id].apiKey = options['api-key']
   }
   return config
 }
 
-function opcionesDeteccion(opciones) {
+function detectionOptions(options) {
   return {
-    proveedor: opciones.provider
-      ? normalizarNombreProveedor(opciones.provider)
+    provider: options.provider
+      ? normalizeProviderName(options.provider)
       : undefined,
-    modelo: opciones.model || undefined
+    model: options.model || undefined
   }
 }
 
-async function detectarConFlags(config, opciones) {
-  const flags = configConFlags(config, opciones)
-  const { candidatos } = await detectarProveedores(flags, opcionesDeteccion(opciones))
-  return candidatos
+async function detectWithFlags(config, options) {
+  const flags = configWithFlags(config, options)
+  const { candidates } = await detectProviders(flags, detectionOptions(options))
+  return candidates
 }
 
-function escribirAtomico(ruta, contenido, modo) {
-  fs.mkdirSync(path.dirname(ruta), { recursive: true })
-  const temporal = `${ruta}.tmp-${process.pid}`
-  fs.writeFileSync(temporal, contenido, modo ? { mode: modo } : undefined)
-  if (modo) {
+function writeAtomic(file, content, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.tmp-${process.pid}`
+  fs.writeFileSync(temp, content, mode ? { mode } : undefined)
+  if (mode) {
     try {
-      fs.chmodSync(temporal, modo)
+      fs.chmodSync(temp, mode)
     } catch {
-      // Windows o sistema sin permisos POSIX.
+      // Windows or a system without POSIX permissions.
     }
   }
   try {
-    fs.renameSync(temporal, ruta)
+    fs.renameSync(temp, file)
   } catch (err) {
     try {
-      fs.rmSync(ruta, { force: true })
-      fs.renameSync(temporal, ruta)
+      fs.rmSync(file, { force: true })
+      fs.renameSync(temp, file)
     } catch {
       try {
-        fs.rmSync(temporal, { force: true })
+        fs.rmSync(temp, { force: true })
       } catch {
-        // Nada que hacer.
+        // Nothing else to do.
       }
       throw err
     }
   }
 }
 
-function comillasShell(texto) {
-  return `'${String(texto).replace(/'/g, `'\\''`)}'`
+function shellQuote(text) {
+  return `'${String(text).replace(/'/g, `'\\''`)}'`
 }
 
-function rutaLauncher() {
+function launcherPath() {
   if (process.platform === 'win32') {
     const base =
       process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
     return path.join(
       base,
       'Programs',
-      'agente-whatsapp',
-      'agente-whatsapp.cmd'
+      CLI_NAME,
+      `${CLI_NAME}.cmd`
     )
   }
   const base =
     process.env.XDG_BIN_HOME || path.join(os.homedir(), '.local', 'bin')
-  return path.join(base, 'agente-whatsapp')
+  return path.join(base, CLI_NAME)
 }
 
-function instalarLauncher() {
-  const ruta = rutaLauncher()
-  const cli = path.join(DIR_PROYECTO, 'cli.js')
+function installLauncher() {
+  const file = launcherPath()
+  const cli = path.join(PROJECT_DIR, 'cli.js')
   if (process.platform === 'win32') {
-    const contenido = `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`
-    escribirAtomico(ruta, contenido)
+    const content = `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`
+    writeAtomic(file, content)
   } else {
-    const contenido = `#!/bin/sh\nexec ${comillasShell(process.execPath)} ${comillasShell(cli)} "$@"\n`
-    escribirAtomico(ruta, contenido, 0o755)
+    const content = `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(cli)} "$@"\n`
+    writeAtomic(file, content, 0o755)
   }
-  return ruta
+  return file
 }
 
-function eliminarLauncher() {
-  const ruta = rutaLauncher()
-  if (!fs.existsSync(ruta)) return false
+function removeLauncher() {
+  const file = launcherPath()
+  if (!fs.existsSync(file)) return false
   try {
-    fs.rmSync(ruta, { force: true })
+    fs.rmSync(file, { force: true })
     return true
   } catch {
     return false
   }
 }
 
-function limpiarSocketArchivo() {
+function manPageSource() {
+  return path.join(PROJECT_DIR, 'man', 'whatsapp-agent.1')
+}
+
+function installedManPage() {
+  const base =
+    process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share')
+  return path.join(base, 'man', 'man1', 'whatsapp-agent.1')
+}
+
+function installManPage() {
+  const source = manPageSource()
+  if (!fs.existsSync(source)) return ''
+  const target = installedManPage()
+  writeAtomic(target, fs.readFileSync(source))
+  return target
+}
+
+function removeManPage() {
+  const target = installedManPage()
+  if (!fs.existsSync(target)) return false
+  try {
+    fs.rmSync(target, { force: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function cleanSocketFile() {
   if (process.platform === 'win32') return
-  if (path.isAbsolute(RUTA_SOCKET)) {
+  if (path.isAbsolute(SOCKET_PATH)) {
     try {
-      fs.rmSync(RUTA_SOCKET, { force: true })
+      fs.rmSync(SOCKET_PATH, { force: true })
     } catch {
-      // Sin socket.
+      // No socket file.
     }
   }
 }
 
-function fechaLegible(valor) {
-  if (!valor) return ''
+function formatDate(value) {
+  if (!value) return ''
   try {
-    const d = new Date(valor)
-    if (Number.isNaN(d.getTime())) return String(valor)
-    return d.toLocaleString('es-CO')
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) return String(value)
+    return d.toLocaleString('en-US')
   } catch {
-    return String(valor)
+    return String(value)
   }
 }
 
-function leerUltimasLineas(cantidad, ruta = RUTA_LOG) {
+function readLastLines(count, file = LOG_PATH) {
   let fd
   try {
-    fd = fs.openSync(ruta, 'r')
+    fd = fs.openSync(file, 'r')
     const { size } = fs.fstatSync(fd)
     if (!size) return []
     const maxBytes = 4 * 1024 * 1024
-    let bloque = 64 * 1024
-    let contenido = ''
+    let block = 64 * 1024
+    let content = ''
     while (true) {
-      const leer = Math.min(bloque, size)
-      const buffer = Buffer.alloc(leer)
-      fs.readSync(fd, buffer, 0, leer, size - leer)
-      contenido = buffer.toString('utf8') + contenido
-      const lineas = contenido.split(/\r?\n/)
+      const readSize = Math.min(block, size)
+      const buffer = Buffer.alloc(readSize)
+      fs.readSync(fd, buffer, 0, readSize, size - readSize)
+      content = buffer.toString('utf8') + content
+      const lines = content.split(/\r?\n/)
       if (
-        lineas.length - 1 >= cantidad ||
-        leer >= size ||
-        contenido.length >= maxBytes
+        lines.length - 1 >= count ||
+        readSize >= size ||
+        content.length >= maxBytes
       ) {
         break
       }
-      bloque *= 2
+      block *= 2
     }
-    const lineas = contenido.split(/\r?\n/)
-    if (lineas.length && lineas[lineas.length - 1] === '') lineas.pop()
-    return lineas.slice(-cantidad)
+    const lines = content.split(/\r?\n/)
+    if (lines.length && lines[lines.length - 1] === '') lines.pop()
+    return lines.slice(-count)
   } catch {
     return []
   } finally {
@@ -319,31 +341,31 @@ function leerUltimasLineas(cantidad, ruta = RUTA_LOG) {
       try {
         fs.closeSync(fd)
       } catch {
-        // Nada que hacer.
+        // Nothing else to do.
       }
     }
   }
 }
 
-function enPath(dir) {
+function inPath(dir) {
   const pathEnv = process.env.PATH || process.env.Path || ''
-  const objetivo = path.resolve(dir)
+  const target = path.resolve(dir)
   return pathEnv
     .split(path.delimiter)
     .filter(Boolean)
-    .some(d => path.resolve(d) === objetivo)
+    .some(d => path.resolve(d) === target)
 }
 
 // ---------------------------------------------------------------------------
-// Navegador e instalación de herramientas del sistema
+// Browser and system tool installation
 // ---------------------------------------------------------------------------
 
-function planPaqueteNavegador() {
+function browserPackagePlan() {
   if (process.platform === 'win32') {
-    const winget = buscarEnPath('winget')
+    const winget = findInPath('winget')
     if (!winget) return null
     return {
-      mostrar:
+      display:
         'winget install --id Chromium.Chromium -e --accept-source-agreements --accept-package-agreements',
       cmd: winget,
       args: [
@@ -357,170 +379,170 @@ function planPaqueteNavegador() {
     }
   }
   if (process.platform === 'darwin') {
-    const brew = buscarEnPath('brew')
+    const brew = findInPath('brew')
     if (!brew) return null
     return {
-      mostrar: 'brew install --cask chromium',
+      display: 'brew install --cask chromium',
       cmd: brew,
       args: ['install', '--cask', 'chromium']
     }
   }
 
-  const esRoot = typeof process.getuid === 'function' && process.getuid() === 0
-  const sudo = esRoot ? '' : buscarEnPath('sudo')
-  if (!esRoot && !sudo) return null
-  const prefijo = sudo ? [sudo] : []
-  const gestores = [
+  const isRoot = typeof process.getuid === 'function' && process.getuid() === 0
+  const sudo = isRoot ? '' : findInPath('sudo')
+  if (!isRoot && !sudo) return null
+  const prefix = sudo ? [sudo] : []
+  const managers = [
     {
       bin: 'pacman',
       args: ['-S', '--needed', '--noconfirm', 'chromium'],
-      mostrar: 'pacman -S --needed --noconfirm chromium'
+      display: 'pacman -S --needed --noconfirm chromium'
     },
     {
       bin: 'apt-get',
       args: ['install', '-y', 'chromium'],
-      mostrar: 'apt-get install -y chromium'
+      display: 'apt-get install -y chromium'
     },
     {
       bin: 'dnf',
       args: ['install', '-y', 'chromium'],
-      mostrar: 'dnf install -y chromium'
+      display: 'dnf install -y chromium'
     },
     {
       bin: 'zypper',
       args: ['--non-interactive', 'install', 'chromium'],
-      mostrar: 'zypper --non-interactive install chromium'
+      display: 'zypper --non-interactive install chromium'
     },
     {
       bin: 'apk',
       args: ['add', 'chromium'],
-      mostrar: 'apk add chromium'
+      display: 'apk add chromium'
     }
   ]
-  for (const gestor of gestores) {
-    const ruta = buscarEnPath(gestor.bin)
-    if (!ruta) continue
+  for (const manager of managers) {
+    const file = findInPath(manager.bin)
+    if (!file) continue
     return {
-      mostrar: `${sudo ? 'sudo ' : ''}${gestor.mostrar}`,
-      cmd: ruta,
-      args: [...prefijo, ...gestor.args]
+      display: `${sudo ? 'sudo ' : ''}${manager.display}`,
+      cmd: file,
+      args: [...prefix, ...manager.args]
     }
   }
   return null
 }
 
 // ---------------------------------------------------------------------------
-// ollama: estado, arranque e instalación
+// ollama: status, startup and installation
 // ---------------------------------------------------------------------------
 
-async function estadoOllamaLocal(url = 'http://127.0.0.1:11434') {
-  const control = new AbortController()
-  const temporizador = setTimeout(() => control.abort(), 1500)
+async function ollamaLocalStatus(url = 'http://127.0.0.1:11434') {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 1500)
   try {
-    const res = await fetch(`${url}/api/tags`, { signal: control.signal })
-    if (!res.ok) return { activo: false, modelos: [] }
+    const res = await fetch(`${url}/api/tags`, { signal: controller.signal })
+    if (!res.ok) return { active: false, models: [] }
     const data = await res.json().catch(() => ({}))
-    const modelos = Array.isArray(data.models)
+    const models = Array.isArray(data.models)
       ? data.models.map(m => m.name || m.model).filter(Boolean)
       : []
-    return { activo: true, modelos }
+    return { active: true, models }
   } catch {
-    return { activo: false, modelos: [] }
+    return { active: false, models: [] }
   } finally {
-    clearTimeout(temporizador)
+    clearTimeout(timer)
   }
 }
 
-function iniciarOllamaDesacoplado() {
-  const ollama = buscarEnPath('ollama')
+function startOllamaDetached() {
+  const ollama = findInPath('ollama')
   if (!ollama) return false
   try {
-    const hijo = spawn(ollama, ['serve'], {
+    const child = spawn(ollama, ['serve'], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true
     })
-    hijo.unref()
+    child.unref()
     return true
   } catch {
     return false
   }
 }
 
-async function arrancarOllama(interactivo) {
+async function startOllama(interactive) {
   if (process.platform === 'linux') {
-    if (buscarEnPath('systemctl')) {
-      const usuario = ejecutar(
+    if (findInPath('systemctl')) {
+      const user = run(
         'systemctl',
         ['--user', 'list-unit-files', 'ollama.service'],
         { timeout: 8000 }
       )
-      if (usuario.ok && /ollama\.service/.test(usuario.stdout)) {
-        const activo =
-          ejecutar('systemctl', ['--user', 'is-active', 'ollama.service'])
-            .stdout === 'active'
-        if (activo) return true
-        const r = ejecutar('systemctl', ['--user', 'start', 'ollama.service'], {
+      if (user.ok && /ollama\.service/.test(user.stdout)) {
+        const active =
+          run('systemctl', ['--user', 'is-active', 'ollama.service']).stdout ===
+          'active'
+        if (active) return true
+        const r = run('systemctl', ['--user', 'start', 'ollama.service'], {
           timeout: 20000
         })
         if (r.ok) {
-          await esperar(1500)
+          await sleep(1500)
           return true
         }
       }
-      const sistema = ejecutar(
+      const system = run(
         'systemctl',
         ['list-unit-files', 'ollama.service'],
         { timeout: 8000 }
       )
-      if (sistema.ok && /ollama\.service/.test(sistema.stdout)) {
-        const activo =
-          ejecutar('systemctl', ['is-active', 'ollama.service'], {
+      if (system.ok && /ollama\.service/.test(system.stdout)) {
+        const active =
+          run('systemctl', ['is-active', 'ollama.service'], {
             timeout: 8000
           }).stdout === 'active'
-        if (activo) return true
-        let r = ejecutar(
+        if (active) return true
+        let r = run(
           'sudo',
           ['-n', 'systemctl', 'start', 'ollama.service'],
           { timeout: 15000 }
         )
-        if (!r.ok && interactivo) {
-          console.log(gris('Arrancando ollama.service (puede pedir contraseña)...'))
-          r = ejecutar('systemctl', ['start', 'ollama.service'], {
+        if (!r.ok && interactive) {
+          console.log(gray('Starting ollama.service (it may ask for your password)...'))
+          r = run('systemctl', ['start', 'ollama.service'], {
             inherit: true,
             timeout: 30000
           })
         }
         if (r.ok) {
-          await esperar(1500)
+          await sleep(1500)
           return true
         }
       }
     }
   } else if (process.platform === 'darwin') {
-    const brew = buscarEnPath('brew')
+    const brew = findInPath('brew')
     if (brew) {
-      const r = ejecutar(brew, ['services', 'start', 'ollama'], {
+      const r = run(brew, ['services', 'start', 'ollama'], {
         timeout: 30000
       })
       if (r.ok) {
-        await esperar(1500)
+        await sleep(1500)
         return true
       }
     }
   }
 
-  if (iniciarOllamaDesacoplado()) {
-    await esperar(2000)
-    const estado = await estadoOllamaLocal()
-    if (estado.activo) return true
+  if (startOllamaDetached()) {
+    await sleep(2000)
+    const status = await ollamaLocalStatus()
+    if (status.active) return true
   }
   return false
 }
 
-async function instalarOllama(interactivo) {
+async function installOllama(interactive) {
   if (process.platform === 'linux') {
-    const r = ejecutar(
+    const r = run(
       'bash',
       ['-lc', 'curl -fsSL https://ollama.com/install.sh | sh'],
       { inherit: true, timeout: 300000 }
@@ -528,23 +550,23 @@ async function instalarOllama(interactivo) {
     return r.ok
   }
   if (process.platform === 'darwin') {
-    const brew = buscarEnPath('brew')
+    const brew = findInPath('brew')
     if (brew) {
-      const r = ejecutar(brew, ['install', 'ollama'], {
+      const r = run(brew, ['install', 'ollama'], {
         inherit: true,
         timeout: 300000
       })
       if (r.ok) return true
     }
     console.log(
-      gris('Descarga Ollama para macOS en https://ollama.com/download/mac y vuelve a ejecutar la instalación.')
+      gray('Download Ollama for macOS from https://ollama.com/download/mac and run install again.')
     )
     return false
   }
   if (process.platform === 'win32') {
-    const winget = buscarEnPath('winget')
+    const winget = findInPath('winget')
     if (winget) {
-      const r = ejecutar(
+      const r = run(
         winget,
         [
           'install',
@@ -559,445 +581,451 @@ async function instalarOllama(interactivo) {
       if (r.ok) return true
     }
     console.log(
-      gris('Descarga Ollama para Windows en https://ollama.com/download/windows y vuelve a ejecutar la instalación.')
+      gray('Download Ollama for Windows from https://ollama.com/download/windows and run install again.')
     )
     return false
   }
   return false
 }
 
-async function intentarPrepararIA({ config, opciones, interactivo, yes }) {
-  const ollama = buscarEnPath('ollama')
+async function tryPrepareAI({ config, options, interactive, yes }) {
+  const ollama = findInPath('ollama')
   if (ollama) {
     console.log(
-      azul('🔧 Ollama está instalado pero no respondió. Intentando arrancarlo...')
+      blue('🔧 Ollama is installed but did not respond. Trying to start it...')
     )
-    await arrancarOllama(interactivo)
-    let detectados = await detectarConFlags(config, opciones)
-    if (detectados.length) return detectados
+    await startOllama(interactive)
+    let detected = await detectWithFlags(config, options)
+    if (detected.length) return detected
 
-    const estado = await estadoOllamaLocal()
-    if (estado.activo && estado.modelos.length === 0) {
-      const quiere = yes
+    const status = await ollamaLocalStatus()
+    if (status.active && status.models.length === 0) {
+      const wants = yes
         ? true
-        : interactivo
+        : interactive
           ? !/^n/i.test(
-              await preguntar(
-                'Ollama no tiene modelos. ¿Descargar qwen2.5:3b (~1.9 GB)? [S/n] '
+              await ask(
+                'Ollama has no models. Download qwen2.5:3b (~1.9 GB)? [Y/n] '
               )
             )
           : false
-      if (quiere) {
-        console.log(azul('⬇️ Descargando modelo qwen2.5:3b...'))
-        ejecutar(ollama, ['pull', 'qwen2.5:3b'], { inherit: true })
-        detectados = await detectarConFlags(config, opciones)
-        if (detectados.length) return detectados
+      if (wants) {
+        console.log(blue('⬇️ Downloading model qwen2.5:3b...'))
+        run(ollama, ['pull', 'qwen2.5:3b'], { inherit: true })
+        detected = await detectWithFlags(config, options)
+        if (detected.length) return detected
       }
     }
-    return detectados
+    return detected
   }
 
-  const quiereInstalar = yes
+  const wantsInstall = yes
     ? true
-    : interactivo
+    : interactive
       ? !/^n/i.test(
-          await preguntar(
-            'No hay ningún proveedor de IA. ¿Instalar Ollama ahora? [S/n] '
+          await ask(
+            'There is no AI provider. Install Ollama now? [Y/n] '
           )
         )
       : false
-  if (!quiereInstalar) return []
+  if (!wantsInstall) return []
 
-  console.log(azul('📥 Instalando Ollama...'))
-  const instalado = await instalarOllama(interactivo)
-  if (!instalado) {
-    console.log(amarillo('⚠️ La instalación de Ollama no terminó bien.'))
+  console.log(blue('📥 Installing Ollama...'))
+  const installed = await installOllama(interactive)
+  if (!installed) {
+    console.log(yellow('⚠️ Ollama installation did not finish correctly.'))
     return []
   }
-  await arrancarOllama(interactivo)
-  const rutaOllama = buscarEnPath('ollama')
-  if (rutaOllama) {
-    console.log(azul('⬇️ Descargando modelo qwen2.5:3b...'))
-    ejecutar(rutaOllama, ['pull', 'qwen2.5:3b'], { inherit: true })
+  await startOllama(interactive)
+  const ollamaPath = findInPath('ollama')
+  if (ollamaPath) {
+    console.log(blue('⬇️ Downloading model qwen2.5:3b...'))
+    run(ollamaPath, ['pull', 'qwen2.5:3b'], { inherit: true })
   }
-  return detectarConFlags(config, opciones)
+  return detectWithFlags(config, options)
 }
 
 // ---------------------------------------------------------------------------
 // install
 // ---------------------------------------------------------------------------
 
-function asegurarLinger() {
+function ensureLinger() {
   if (process.platform !== 'linux') return null
-  if (!buscarEnPath('loginctl')) return null
-  const usuario = os.userInfo().username
-  const consulta = ejecutar(
+  if (!findInPath('loginctl')) return null
+  const username = os.userInfo().username
+  const query = run(
     'loginctl',
-    ['show-user', usuario, '-p', 'Linger', '--value'],
+    ['show-user', username, '-p', 'Linger', '--value'],
     { timeout: 8000 }
   )
-  if (consulta.ok && consulta.stdout.trim() === 'yes') return true
+  if (query.ok && query.stdout.trim() === 'yes') return true
 
-  let r = ejecutar('loginctl', ['enable-linger', usuario], { timeout: 8000 })
+  let r = run('loginctl', ['enable-linger', username], { timeout: 8000 })
   if (!r.ok) {
-    r = ejecutar('sudo', ['-n', 'loginctl', 'enable-linger', usuario], {
+    r = run('sudo', ['-n', 'loginctl', 'enable-linger', username], {
       timeout: 8000
     })
   }
   if (r.ok) {
     console.log(
-      verde('✓') + ' Lingering activado (el agente sigue tras cerrar sesión).'
+      green('✓') + ' Lingering enabled (the agent keeps running after logout).'
     )
     return true
   }
   console.log(
-    amarillo(
-      `⚠️ No pude activar lingering automáticamente. Ejecuta: sudo loginctl enable-linger ${usuario}`
+    yellow(
+      `⚠️ Could not enable lingering automatically. Run: sudo loginctl enable-linger ${username}`
     )
   )
   return false
 }
 
-async function cmdInstall(opciones) {
-  const yes = Boolean(opciones.yes)
-  const interactivo = Boolean(process.stdin.isTTY && process.stdout.isTTY)
-  const backend = obtenerBackend()
+async function cmdInstall(options) {
+  const yes = Boolean(options.yes)
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  const backend = getBackend()
 
-  console.log(negrita('🤖 Instalación del Agente de WhatsApp') + gris(` v${versionPaquete()}`))
-  console.log(gris(`Proyecto: ${DIR_PROYECTO}`))
-  console.log(gris(`Sistema: ${process.platform} ${process.arch} · Gestor: ${backend.nombre}`))
+  console.log(bold('🤖 WhatsApp Agent installation') + gray(` v${packageVersion()}`))
+  console.log(gray(`Project: ${PROJECT_DIR}`))
+  console.log(gray(`System: ${process.platform} ${process.arch} · Manager: ${backend.name}`))
 
   const major = Number(String(process.versions.node).split('.')[0])
   if (major < 18) {
-    console.log(rojo(`❌ Node.js 18+ requerido (tienes ${process.version}).`))
+    console.log(red(`❌ Node.js 18+ required (you have ${process.version}).`))
     return 1
   }
-  console.log(verde('✓') + ` Node.js ${process.version}`)
+  console.log(green('✓') + ` Node.js ${process.version}`)
 
-  // 1. Navegador
-  let navegador = opciones.browser || detectarNavegador(cargarConfig())
-  if (!navegador) {
-    console.log(amarillo('⚠️ No se encontró Chromium/Chrome/Brave/Edge.'))
-    const plan = planPaqueteNavegador()
-    let instalar = false
+  // 1. Browser
+  let browser = options.browser || detectBrowser(loadConfig())
+  if (!browser) {
+    console.log(yellow('⚠️ Chromium/Chrome/Brave/Edge not found.'))
+    const plan = browserPackagePlan()
+    let install = false
     if (plan) {
-      if (yes) instalar = true
-      else if (interactivo) {
-        const resp = await preguntar(
-          `¿Instalar un navegador con el gestor de paquetes? [S/n] `
+      if (yes) install = true
+      else if (interactive) {
+        const answer = await ask(
+          'Install a browser with the package manager? [Y/n] '
         )
-        instalar = !/^n/i.test(resp)
+        install = !/^n/i.test(answer)
       }
-      if (instalar) {
-        console.log(gris(`$ ${plan.mostrar}`))
-        const r = ejecutar(plan.cmd, plan.args, {
+      if (install) {
+        console.log(gray(`$ ${plan.display}`))
+        const r = run(plan.cmd, plan.args, {
           inherit: true,
           timeout: 300000
         })
         if (!r.ok) {
           console.log(
-            amarillo('⚠️ No se pudo instalar; se continuará con lo que haya.')
+            yellow('⚠️ Could not install it; continuing with what is available.')
           )
         }
       }
     } else {
       console.log(
-        amarillo(
-          'Instala manualmente Chromium/Chrome/Edge o usa --browser <ruta>. ' +
-            'Si no, Puppeteer intentará usar su propio navegador.'
+        yellow(
+          'Install Chromium/Chrome/Edge manually or use --browser <path>. ' +
+            'Otherwise Puppeteer will try to use its own browser.'
         )
       )
     }
-    navegador = opciones.browser || detectarNavegador(cargarConfig())
+    browser = options.browser || detectBrowser(loadConfig())
   }
-  if (navegador) {
-    console.log(verde('✓') + ` Navegador: ${navegador}`)
-  } else if (opciones.browser) {
-    console.log(amarillo(`⚠️ La ruta de navegador no existe: ${opciones.browser}`))
+  if (browser) {
+    console.log(green('✓') + ` Browser: ${browser}`)
+  } else if (options.browser) {
+    console.log(yellow(`⚠️ Browser path does not exist: ${options.browser}`))
   } else {
     console.log(
-      amarillo('⚠️ Sin navegador del sistema; se usará el que descargue Puppeteer.')
+      yellow('⚠️ No system browser; Puppeteer will download its own.')
     )
   }
 
-  // 2. Dependencias de Node
-  const moduloWhats = path.join(DIR_PROYECTO, 'node_modules', 'whatsapp-web.js')
-  if (opciones.force || !fs.existsSync(moduloWhats)) {
-    const npm = buscarEnPath('npm')
+  // 2. Node dependencies
+  const whatsappModule = path.join(PROJECT_DIR, 'node_modules', 'whatsapp-web.js')
+  if (options.force || !fs.existsSync(whatsappModule)) {
+    const npm = findInPath('npm')
     if (!npm) {
-      console.log(rojo('❌ No encontré npm en el PATH.'))
+      console.log(red('❌ Could not find npm in PATH.'))
       return 1
     }
-    console.log(azul('📦 Instalando dependencias de Node (npm install)...'))
-    const r = ejecutar(npm, ['install', '--no-audit', '--no-fund'], {
-      cwd: DIR_PROYECTO,
+    console.log(blue('📦 Installing Node dependencies (npm install)...'))
+    const r = run(npm, ['install', '--no-audit', '--no-fund'], {
+      cwd: PROJECT_DIR,
       inherit: true,
       timeout: 600000
     })
     if (!r.ok) {
-      console.log(rojo('❌ npm install falló.'))
+      console.log(red('❌ npm install failed.'))
       return 1
     }
-    console.log(verde('✓') + ' Dependencias instaladas.')
+    console.log(green('✓') + ' Dependencies installed.')
   } else {
     console.log(
-      verde('✓') +
-        ' Dependencias de Node ya instaladas (usa --force para reinstalar).'
+      green('✓') +
+        ' Node dependencies already installed (use --force to reinstall).'
     )
   }
 
-  // 3. Detectar IA
-  const configBase = cargarConfig()
-  console.log(azul('🔍 Detectando servicios de IA...'))
-  let candidatos = await detectarConFlags(configBase, opciones)
-  if (!candidatos.length) {
-    console.log(amarillo('⚠️ No se detectó ningún servicio de IA.'))
-    candidatos = await intentarPrepararIA({
-      config: configBase,
-      opciones,
-      interactivo,
+  // 3. Detect AI
+  const baseConfig = loadConfig()
+  console.log(blue('🔍 Detecting AI services...'))
+  let candidates = await detectWithFlags(baseConfig, options)
+  if (!candidates.length) {
+    console.log(yellow('⚠️ No AI service detected.'))
+    candidates = await tryPrepareAI({
+      config: baseConfig,
+      options,
+      interactive,
       yes
     })
   }
 
-  if (candidatos.length) {
+  if (candidates.length) {
     console.log(
-      verde('✓') + ` ${candidatos.length} servicio(s) de IA detectado(s):`
+      green('✓') + ` ${candidates.length} AI service(s) detected:`
     )
-    candidatos.forEach((cand, i) => {
+    candidates.forEach((cand, i) => {
       console.log(
-        `  ${i + 1}. ${negrita(cand.nombre)} · ${cand.model} ${gris(`(${cand.url})`)}${
-          cand.local ? ' ' + verde('[local]') : ''
+        `  ${i + 1}. ${bold(cand.name)} · ${cand.model} ${gray(`(${cand.url})`)}${
+          cand.local ? ' ' + green('[local]') : ''
         }`
       )
     })
   } else {
-    console.log(amarillo('⚠️ No hay ningún proveedor de IA disponible todavía.'))
+    console.log(yellow('⚠️ No AI provider is available yet.'))
     console.log(
-      gris(
-        '   Puedes configurar uno al vuelo con variable de entorno, por ejemplo:\n' +
-          '     OPENAI_API_KEY=... agente-whatsapp install --provider openai\n' +
-          '     GROQ_API_KEY=... agente-whatsapp install --provider groq\n' +
-          '     agente-whatsapp install --provider openai-compatible --url http://127.0.0.1:1234/v1 --model <modelo>'
+      gray(
+        '   You can configure one on the fly with environment variables, for example:\n' +
+          '     OPENAI_API_KEY=... whatsapp-agent install --provider openai\n' +
+          '     GROQ_API_KEY=... whatsapp-agent install --provider groq\n' +
+          '     whatsapp-agent install --provider openai-compatible --url http://127.0.0.1:1234/v1 --model <model>'
       )
     )
   }
 
-  // 4. Elegir proveedor
-  let proveedorElegido = opciones.provider
-    ? normalizarNombreProveedor(opciones.provider)
+  // 4. Choose provider
+  let chosenProvider = options.provider
+    ? normalizeProviderName(options.provider)
     : 'auto'
-  let candidatoElegido = null
-  const pedido = opciones.provider
-    ? normalizarNombreProveedor(opciones.provider)
+  let chosenCandidate = null
+  const requested = options.provider
+    ? normalizeProviderName(options.provider)
     : ''
-  if (pedido && pedido !== 'auto') {
-    candidatoElegido = candidatos.find(c => c.id === pedido) || null
-  } else if (candidatos.length) {
-    if (pedido === 'auto' || yes || !interactivo) {
-      proveedorElegido = 'auto'
-      candidatoElegido = candidatos[0]
+  if (requested && requested !== 'auto') {
+    chosenCandidate = candidates.find(c => c.id === requested) || null
+  } else if (candidates.length) {
+    if (requested === 'auto' || yes || !interactive) {
+      chosenProvider = 'auto'
+      chosenCandidate = candidates[0]
     } else {
-      const resp = await preguntar(
-        `Elige proveedor [Enter = automático, 1-${candidatos.length}]: `
+      const answer = await ask(
+        `Choose provider [Enter = automatic, 1-${candidates.length}]: `
       )
-      const num = Number.parseInt(resp, 10)
-      if (Number.isInteger(num) && num >= 1 && num <= candidatos.length) {
-        candidatoElegido = candidatos[num - 1]
-        proveedorElegido = candidatoElegido.id
-      } else if (resp) {
-        const porId = candidatos.find(
-          c => c.id === normalizarNombreProveedor(resp)
+      const num = Number.parseInt(answer, 10)
+      if (Number.isInteger(num) && num >= 1 && num <= candidates.length) {
+        chosenCandidate = candidates[num - 1]
+        chosenProvider = chosenCandidate.id
+      } else if (answer) {
+        const byId = candidates.find(
+          c => c.id === normalizeProviderName(answer)
         )
-        if (porId) {
-          candidatoElegido = porId
-          proveedorElegido = porId.id
+        if (byId) {
+          chosenCandidate = byId
+          chosenProvider = byId.id
         } else {
-          proveedorElegido = 'auto'
-          candidatoElegido = candidatos[0]
+          chosenProvider = 'auto'
+          chosenCandidate = candidates[0]
         }
       } else {
-        proveedorElegido = 'auto'
-        candidatoElegido = candidatos[0]
+        chosenProvider = 'auto'
+        chosenCandidate = candidates[0]
       }
     }
-  } else if (pedido && pedido !== 'auto') {
-    proveedorElegido = pedido
+  } else if (requested && requested !== 'auto') {
+    chosenProvider = requested
   }
 
-  // 5. Guardar configuración
-  const configFinal = {
-    ...configBase,
-    provider: proveedorElegido,
-    model: opciones.model || configBase.model || '',
-    url: opciones.url || configBase.url || '',
-    apiKey: opciones['api-key'] || configBase.apiKey || '',
-    browserPath: navegador || configBase.browserPath || '',
-    fallback: configBase.fallback !== false,
-    timeoutMs: configBase.timeoutMs || 60000,
-    providers: { ...(configBase.providers || {}) }
+  // 5. Save configuration
+  const finalConfig = {
+    ...baseConfig,
+    provider: chosenProvider,
+    model: options.model || baseConfig.model || '',
+    url: options.url || baseConfig.url || '',
+    apiKey: options['api-key'] || baseConfig.apiKey || '',
+    browserPath: browser || baseConfig.browserPath || '',
+    fallback: baseConfig.fallback !== false,
+    timeoutMs: baseConfig.timeoutMs || 60000,
+    providers: { ...(baseConfig.providers || {}) }
   }
 
-  const clavesGuardadas = []
-  for (const cand of candidatos) {
+  const savedKeys = []
+  for (const cand of candidates) {
     if (!cand.apiKey) continue
-    const actual = configFinal.providers[cand.id] || {}
-    if (actual.apiKey !== cand.apiKey) {
-      configFinal.providers[cand.id] = { ...actual, apiKey: cand.apiKey }
-      clavesGuardadas.push(cand.nombre)
+    const current = finalConfig.providers[cand.id] || {}
+    if (current.apiKey !== cand.apiKey) {
+      finalConfig.providers[cand.id] = { ...current, apiKey: cand.apiKey }
+      savedKeys.push(cand.name)
     }
   }
 
-  const idDestino =
-    proveedorElegido !== 'auto'
-      ? proveedorElegido
-      : opciones.provider && opciones.provider !== 'auto'
-        ? normalizarNombreProveedor(opciones.provider)
+  const targetId =
+    chosenProvider !== 'auto'
+      ? chosenProvider
+      : options.provider && options.provider !== 'auto'
+        ? normalizeProviderName(options.provider)
         : ''
-  if (idDestino) {
-    configFinal.providers[idDestino] = {
-      ...(configFinal.providers[idDestino] || {})
+  if (targetId) {
+    finalConfig.providers[targetId] = {
+      ...(finalConfig.providers[targetId] || {})
     }
-    if (opciones.model) configFinal.providers[idDestino].model = opciones.model
-    if (opciones.url) configFinal.providers[idDestino].url = opciones.url
-    if (opciones['api-key']) {
-      configFinal.providers[idDestino].apiKey = opciones['api-key']
+    if (options.model) finalConfig.providers[targetId].model = options.model
+    if (options.url) finalConfig.providers[targetId].url = options.url
+    if (options['api-key']) {
+      finalConfig.providers[targetId].apiKey = options['api-key']
     }
-    if (candidatoElegido) {
-      if (!configFinal.providers[idDestino].url) {
-        configFinal.providers[idDestino].url = candidatoElegido.url
+    if (chosenCandidate) {
+      if (!finalConfig.providers[targetId].url) {
+        finalConfig.providers[targetId].url = chosenCandidate.url
       }
-      if (!configFinal.providers[idDestino].model) {
-        configFinal.providers[idDestino].model = candidatoElegido.model
+      if (!finalConfig.providers[targetId].model) {
+        finalConfig.providers[targetId].model = chosenCandidate.model
       }
-      if (candidatoElegido.apiKey && !configFinal.providers[idDestino].apiKey) {
-        configFinal.providers[idDestino].apiKey = candidatoElegido.apiKey
+      if (chosenCandidate.apiKey && !finalConfig.providers[targetId].apiKey) {
+        finalConfig.providers[targetId].apiKey = chosenCandidate.apiKey
       }
     }
-  } else if (opciones.url) {
-    configFinal.providers.custom = {
-      ...(configFinal.providers.custom || {}),
-      url: opciones.url,
-      ...(opciones.model ? { model: opciones.model } : {}),
-      ...(opciones['api-key'] ? { apiKey: opciones['api-key'] } : {})
+  } else if (options.url) {
+    finalConfig.providers.custom = {
+      ...(finalConfig.providers.custom || {}),
+      url: options.url,
+      ...(options.model ? { model: options.model } : {}),
+      ...(options['api-key'] ? { apiKey: options['api-key'] } : {})
     }
   }
 
-  guardarConfig(configFinal)
+  saveConfig(finalConfig)
   try {
-    fs.mkdirSync(DIR_LOGS, { recursive: true })
-    fs.mkdirSync(RUTAS.base, { recursive: true })
+    fs.mkdirSync(LOGS_DIR, { recursive: true })
+    fs.mkdirSync(PATHS.base, { recursive: true })
   } catch {
-    // Se intentará de nuevo al escribir la unidad/servicio.
+    // Retried when writing the unit/service.
   }
   console.log(
-    verde('✓') + ` Configuración guardada en ${RUTA_CONFIG} (permisos 600).`
+    green('✓') + ` Configuration saved to ${CONFIG_PATH} (mode 600).`
   )
-  if (proveedorElegido === 'auto') {
-    const p = candidatos[0]
+  if (chosenProvider === 'auto') {
+    const p = candidates[0]
     console.log(
-      verde('✓') +
-        ` IA: modo automático${p ? ` (ahora usaría ${p.nombre} · ${p.model})` : ''}.`
+      green('✓') +
+        ` AI: automatic mode${p ? ` (would currently use ${p.name} · ${p.model})` : ''}.`
     )
   } else {
-    const p = candidatos.find(c => c.id === proveedorElegido)
-    console.log(verde('✓') + ` IA: ${proveedorElegido}${p ? ` · ${p.model}` : ''}.`)
+    const p = candidates.find(c => c.id === chosenProvider)
+    console.log(green('✓') + ` AI: ${chosenProvider}${p ? ` · ${p.model}` : ''}.`)
   }
-  if (clavesGuardadas.length) {
+  if (savedKeys.length) {
     console.log(
-      gris(
-        `   Claves API guardadas en la configuración: ${clavesGuardadas.join(', ')}`
-      )
+      gray(`   API keys saved to the configuration: ${savedKeys.join(', ')}`)
     )
   }
 
-  // 6. Servicio y lanzador
-  if (typeof backend.migrarDropins === 'function') {
-    for (const msg of backend.migrarDropins()) {
-      console.log(msg.tipo === 'aviso' ? amarillo(`⚠️ ${msg.texto}`) : azul(`🔧 ${msg.texto}`))
+  // 6. Service and launcher
+  if (typeof backend.migrateDropins === 'function') {
+    for (const msg of backend.migrateDropins()) {
+      console.log(
+        msg.type === 'warning' ? yellow(`⚠️ ${msg.text}`) : blue(`🔧 ${msg.text}`)
+      )
     }
   }
 
-  const autoarranque = !opciones['no-autostart']
-  const instalacion = backend.instalar({ autoArranque: autoarranque })
-  if (!instalacion.ok) {
+  const autoStart = !options['no-autostart']
+  const installation = backend.install({ autoStart })
+  if (!installation.ok) {
     console.log(
-      rojo(
-        `❌ No se pudo configurar el servicio (${backend.nombre}): ${
-          instalacion.error || 'error desconocido'
+      red(
+        `❌ Could not configure the service (${backend.name}): ${
+          installation.error || 'unknown error'
         }`
       )
     )
-    if (instalacion.aviso) console.log(gris(instalacion.aviso))
+    if (installation.warning) console.log(gray(installation.warning))
     return 1
   }
-  if (instalacion.aviso) console.log(amarillo(`⚠️ ${instalacion.aviso}`))
+  if (installation.warning) console.log(yellow(`⚠️ ${installation.warning}`))
 
-  if (backend.id === 'systemd') asegurarLinger()
+  if (backend.id === 'systemd') ensureLinger()
 
-  let rutaBin = ''
+  let binPath = ''
   try {
-    rutaBin = instalarLauncher()
-    console.log(verde('✓') + ` Lanzador instalado: ${rutaBin}`)
+    binPath = installLauncher()
+    console.log(green('✓') + ` Launcher installed: ${binPath}`)
   } catch (err) {
-    console.log(amarillo(`⚠️ No se pudo crear el lanzador: ${err.message}`))
+    console.log(yellow(`⚠️ Could not create the launcher: ${err.message}`))
   }
 
-  if (!opciones['no-start']) {
-    const previo = backend.estado()
-    const r = previo.activo ? backend.reiniciar() : backend.iniciar()
+  try {
+    const manPath = installManPage()
+    if (manPath) console.log(green('✓') + ` Man page installed: ${manPath}`)
+  } catch (err) {
+    console.log(yellow(`⚠️ Could not install the man page: ${err.message}`))
+  }
+
+  if (!options['no-start']) {
+    const previous = backend.status()
+    const r = previous.active ? backend.restart() : backend.start()
     if (!r.ok) {
-      console.log(rojo('❌ No se pudo arrancar el agente.'))
-      if (r.error) console.log(gris(r.error))
-      console.log(gris(`   Revisa el log: ${RUTA_LOG}`))
+      console.log(red('❌ Could not start the agent.'))
+      if (r.error) console.log(gray(r.error))
+      console.log(gray(`   Check the log: ${LOG_PATH}`))
       return 1
     }
-    await esperar(1500)
-    const estadoFinal = backend.estado()
-    if (estadoFinal.activo) {
+    await sleep(1500)
+    const finalStatus = backend.status()
+    if (finalStatus.active) {
       console.log(
-        verde('✅ Servicio activo.') +
-          gris(` (PID ${estadoFinal.pid || '?'})`)
+        green('✅ Service active.') +
+          gray(` (PID ${finalStatus.pid || '?'})`)
       )
     } else {
       console.log(
-        amarillo(
-          `⚠️ El servicio quedó en estado: ${estadoFinal.estado || 'desconocido'}`
+        yellow(
+          `⚠️ Service ended in state: ${finalStatus.state || 'unknown'}`
         )
       )
     }
   } else {
-    console.log(
-      gris('Servicio configurado pero no arrancado (--no-start).')
-    )
+    console.log(gray('Service configured but not started (--no-start).'))
   }
 
-  if (rutaBin) {
-    const dirBin = path.dirname(rutaBin)
-    if (!enPath(dirBin)) {
+  if (binPath) {
+    const binDir = path.dirname(binPath)
+    if (!inPath(binDir)) {
       console.log(
-        amarillo(
-          `⚠️ ${dirBin} no está en tu PATH; añádelo para usar "agente-whatsapp" directamente.`
+        yellow(
+          `⚠️ ${binDir} is not in your PATH; add it to run "${CLI_NAME}" directly.`
         )
       )
     }
   }
 
   console.log('')
-  console.log(negrita('✅ Instalación completada.'))
-  console.log('Comandos útiles:')
-  console.log(`  agente-whatsapp status    ${gris('estado del servicio y de la IA')}`)
-  console.log(`  agente-whatsapp on|off    ${gris('encender / apagar')}`)
-  console.log(`  agente-whatsapp restart   ${gris('reiniciar')}`)
-  console.log(`  agente-whatsapp logs -f   ${gris('ver logs en vivo')}`)
-  console.log(`  agente-whatsapp qr        ${gris('ver QR si falta vincular WhatsApp')}`)
-  console.log(`  agente-whatsapp terminal  ${gris('hablar con el agente en la terminal')}`)
-  console.log(`  agente-whatsapp ai        ${gris('ver/cambiar proveedor de IA')}`)
-  console.log(`  agente-whatsapp doctor    ${gris('diagnóstico completo')}`)
+  console.log(bold('✅ Installation complete.'))
+  console.log('Useful commands:')
+  console.log(`  ${CLI_NAME} status    ${gray('service and AI status')}`)
+  console.log(`  ${CLI_NAME} on|off    ${gray('turn the agent on / off')}`)
+  console.log(`  ${CLI_NAME} restart   ${gray('restart the agent')}`)
+  console.log(`  ${CLI_NAME} logs -f   ${gray('follow the logs live')}`)
+  console.log(`  ${CLI_NAME} qr        ${gray('show the QR code if WhatsApp is not linked')}`)
+  console.log(`  ${CLI_NAME} terminal  ${gray('talk to the agent from the terminal')}`)
+  console.log(`  ${CLI_NAME} ai        ${gray('view / change the AI provider')}`)
+  console.log(`  ${CLI_NAME} doctor    ${gray('full diagnostics')}`)
+  console.log(`  ${CLI_NAME} man       ${gray('open the manual page')}`)
   console.log('')
   console.log(
-    gris(
-      'Si es la primera vez, escanea el QR: agente-whatsapp qr (o mira los logs con agente-whatsapp logs -f).'
+    gray(
+      `If this is your first time, scan the QR code: ${CLI_NAME} qr (or watch the logs with ${CLI_NAME} logs -f).`
     )
   )
   return 0
@@ -1007,540 +1035,547 @@ async function cmdInstall(opciones) {
 // on / off / restart / status
 // ---------------------------------------------------------------------------
 
-function requiereInstalado() {
-  const backend = obtenerBackend()
-  if (backend.estado().instalado) return true
-  console.log(rojo('❌ El agente no está instalado.'))
+function requireInstalled() {
+  const backend = getBackend()
+  if (backend.status().installed) return true
+  console.log(red('❌ The agent is not installed.'))
   console.log(
-    `   Ejecuta: ${negrita('agente-whatsapp install')} (o: node cli.js install)`
+    `   Run: ${bold(`${CLI_NAME} install`)} (or: node cli.js install)`
   )
   return false
 }
 
 function cmdOn() {
-  if (!requiereInstalado()) return 1
-  const backend = obtenerBackend()
-  const estado = backend.estado()
-  if (estado.activo) {
-    console.log(verde(`✅ El agente ya está encendido (PID ${estado.pid || '?'}).`))
+  if (!requireInstalled()) return 1
+  const backend = getBackend()
+  const status = backend.status()
+  if (status.active) {
+    console.log(green(`✅ The agent is already running (PID ${status.pid || '?'}).`))
     return 0
   }
-  const r = backend.iniciar()
+  const r = backend.start()
   if (!r.ok) {
-    console.log(rojo('❌ No se pudo encender el agente.'))
-    if (r.error) console.log(gris(r.error))
+    console.log(red('❌ Could not start the agent.'))
+    if (r.error) console.log(gray(r.error))
     return 1
   }
-  console.log(verde('✅ Agente encendido.'))
+  console.log(green('✅ Agent started.'))
   return 0
 }
 
 function cmdOff() {
-  if (!requiereInstalado()) return 1
-  const backend = obtenerBackend()
-  const estado = backend.estado()
-  if (!estado.activo) {
-    limpiarSocketArchivo()
-    console.log(gris('El agente ya está apagado.'))
+  if (!requireInstalled()) return 1
+  const backend = getBackend()
+  const status = backend.status()
+  if (!status.active) {
+    cleanSocketFile()
+    console.log(gray('The agent is already stopped.'))
     return 0
   }
-  const r = backend.detener()
+  const r = backend.stop()
   if (!r.ok) {
-    console.log(rojo('❌ No se pudo apagar el agente.'))
-    if (r.error) console.log(gris(r.error))
+    console.log(red('❌ Could not stop the agent.'))
+    if (r.error) console.log(gray(r.error))
     return 1
   }
-  limpiarSocketArchivo()
-  console.log(verde('✅ Agente apagado.'))
+  cleanSocketFile()
+  console.log(green('✅ Agent stopped.'))
   return 0
 }
 
 function cmdRestart() {
-  if (!requiereInstalado()) return 1
-  const backend = obtenerBackend()
-  const r = backend.reiniciar()
+  if (!requireInstalled()) return 1
+  const backend = getBackend()
+  const r = backend.restart()
   if (!r.ok) {
-    console.log(rojo('❌ No se pudo reiniciar el agente.'))
-    if (r.error) console.log(gris(r.error))
+    console.log(red('❌ Could not restart the agent.'))
+    if (r.error) console.log(gray(r.error))
     return 1
   }
-  console.log(verde('✅ Agente reiniciado.'))
+  console.log(green('✅ Agent restarted.'))
   return 0
 }
 
-async function cmdStatus(opciones) {
-  const backend = obtenerBackend()
-  const config = cargarConfig()
-  const estado = backend.estado()
-  const instalado = Boolean(estado.instalado)
-  const activo = Boolean(estado.activo)
+async function cmdStatus(options) {
+  const backend = getBackend()
+  const config = loadConfig()
+  const status = backend.status()
+  const installed = Boolean(status.installed)
+  const active = Boolean(status.active)
 
-  let candidatos = []
+  let candidates = []
   try {
-    const detectado = await detectarProveedores(config)
-    candidatos = detectado.candidatos
+    const detected = await detectProviders(config)
+    candidates = detected.candidates
   } catch {
-    // Sin detección disponible.
+    // Detection not available.
   }
 
-  const qrPendiente = fs.existsSync(RUTA_QR_TXT) || fs.existsSync(RUTA_QR_PNG)
-  const sesionVinculada = fs.existsSync(path.join(RUTA_AUTH, 'session'))
-  let tareas = 0
-  try {
-    const datos = JSON.parse(fs.readFileSync(RUTA_TAREAS, 'utf8'))
-    if (Array.isArray(datos?.tareas)) tareas = datos.tareas.length
-  } catch {
-    // Sin tareas guardadas.
-  }
-  const ultimaLineaIA = leerUltimasLineas(200)
+  const pendingQr = fs.existsSync(QR_TXT_PATH) || fs.existsSync(QR_PNG_PATH)
+  const linkedSession = fs.existsSync(path.join(AUTH_PATH, 'session'))
+  const tasks = readTasks().tasks
+  const lastAiLine = readLastLines(200)
     .reverse()
-    .find(l => l.includes('🧠 IA detectada:'))
+    .find(l => l.includes('🧠 AI detected:'))
 
-  if (opciones.json) {
+  if (options.json) {
     console.log(
       JSON.stringify(
         {
-          version: versionPaquete(),
-          plataforma: {
+          version: packageVersion(),
+          platform: {
             os: process.platform,
             arch: process.arch,
             node: process.version,
-            gestor: estado.gestor
+            manager: status.manager
           },
-          instalado,
-          servicio: {
-            activo,
-            estado: estado.estado || 'desconocido',
-            subestado: estado.subestado || '',
-            pid: estado.pid || null,
-            desde: estado.desde || null,
-            habilitado: estado.habilitado,
-            lingering: estado.lingering
+          installed,
+          service: {
+            active,
+            state: status.state || 'unknown',
+            subState: status.subState || '',
+            pid: status.pid || null,
+            since: status.since || null,
+            enabled: status.enabled,
+            lingering: status.lingering
           },
           config: {
-            ruta: RUTA_CONFIG,
-            proveedor: config.provider || 'auto',
-            navegador: detectarNavegador(config) || null
+            path: CONFIG_PATH,
+            provider: config.provider || 'auto',
+            browser: detectBrowser(config) || null
           },
-          ia: {
-            detectados: candidatos,
-            ultimaReportada: ultimaLineaIA || null
+          ai: {
+            detected: candidates,
+            lastReported: lastAiLine || null
           },
           whatsapp: {
-            qrPendiente,
-            sesionVinculada
+            pendingQr,
+            linkedSession
           },
-          tareas,
-          log: RUTA_LOG
+          tasks: tasks.length,
+          log: LOG_PATH
         },
         null,
         2
       )
     )
-    return activo ? 0 : 3
+    return active ? 0 : 3
   }
 
-  console.log(negrita('🤖 Agente de WhatsApp') + gris(` v${versionPaquete()}`))
+  console.log(bold('🤖 WhatsApp Agent') + gray(` v${packageVersion()}`))
   console.log('')
-  if (!instalado) {
+  if (!installed) {
     console.log(
-      `${negrita('Servicio')}   ${amarillo('no instalado')} ${gris('(ejecuta: agente-whatsapp install)')}`
+      `${bold('Service')}    ${yellow('not installed')} ${gray(`(run: ${CLI_NAME} install)`)}`
     )
   } else {
-    const icono = activo
-      ? verde('● activo')
-      : amarillo(`○ ${estado.estado || 'inactivo'}`)
-    const pid = activo && estado.pid ? ` (PID ${estado.pid})` : ''
-    const desde =
-      activo && estado.desde
-        ? gris(` · desde ${fechaLegible(estado.desde)}`)
+    const icon = active
+      ? green('● active')
+      : yellow(`○ ${status.state || 'inactive'}`)
+    const pid = active && status.pid ? ` (PID ${status.pid})` : ''
+    const since =
+      active && status.since
+        ? gray(` · since ${formatDate(status.since)}`)
         : ''
-    console.log(`${negrita('Servicio')}   ${icono}${pid}${desde}`)
-    const hab =
-      estado.habilitado === true || estado.habilitado === 'enabled'
-        ? 'sí'
-        : estado.habilitado === false || estado.habilitado === 'disabled'
+    console.log(`${bold('Service')}    ${icon}${pid}${since}`)
+    const enabled =
+      status.enabled === true || status.enabled === 'enabled'
+        ? 'yes'
+        : status.enabled === false || status.enabled === 'disabled'
           ? 'no'
-          : estado.habilitado || 'desconocido'
-    let detalle = `Gestor: ${estado.gestor} · Autoarranque: ${hab}`
-    if (estado.lingering !== null && estado.lingering !== undefined) {
-      detalle += ` · Lingering: ${estado.lingering ? 'sí' : 'no'}`
+          : status.enabled || 'unknown'
+    let detail = `Manager: ${status.manager} · Auto-start: ${enabled}`
+    if (status.lingering !== null && status.lingering !== undefined) {
+      detail += ` · Lingering: ${status.lingering ? 'yes' : 'no'}`
     }
-    console.log(`${' '.repeat(11)}${gris(detalle)}`)
-    if (!activo) {
-      console.log(gris('           Enciéndelo con: agente-whatsapp on'))
+    console.log(`${' '.repeat(11)}${gray(detail)}`)
+    if (!active) {
+      console.log(gray(`           Start it with: ${CLI_NAME} on`))
     }
   }
 
-  const modo = config.provider || 'auto'
-  if (candidatos.length) {
-    const c = candidatos[0]
+  const mode = config.provider || 'auto'
+  if (candidates.length) {
+    const c = candidates[0]
     console.log(
-      `${negrita('IA')}         ${verde(c.nombre)} · ${c.model} ${gris(`@ ${c.url}`)} ${
-        c.local ? verde('[local]') : gris('[nube]')
+      `${bold('AI')}         ${green(c.name)} · ${c.model} ${gray(`@ ${c.url}`)} ${
+        c.local ? green('[local]') : gray('[cloud]')
       }`
     )
-    if (candidatos.length > 1) {
+    if (candidates.length > 1) {
       console.log(
-        `${' '.repeat(11)}${gris(
-          'Alternativas: ' +
-            candidatos
+        `${' '.repeat(11)}${gray(
+          'Alternatives: ' +
+            candidates
               .slice(1)
-              .map(x => `${x.nombre} · ${x.model}`)
+              .map(x => `${x.name} · ${x.model}`)
               .join(', ')
         )}`
       )
     }
-    if (modo === 'auto') {
+    if (mode === 'auto') {
       console.log(
-        `${' '.repeat(11)}${gris('Modo: automático (elige el mejor disponible al arrancar)')}`
+        `${' '.repeat(11)}${gray('Mode: automatic (picks the best available on startup)')}`
       )
-    } else if (modo !== c.id) {
+    } else if (mode !== c.id) {
       console.log(
-        amarillo(
-          `${' '.repeat(11)}Configurado "${modo}", pero ahora mismo se detectó "${c.id}".`
+        yellow(
+          `${' '.repeat(11)}Configured "${mode}", but "${c.id}" was detected right now.`
         )
       )
     } else {
-      console.log(`${' '.repeat(11)}${gris(`Modo: fijo (${modo})`)}`)
+      console.log(`${' '.repeat(11)}${gray(`Mode: fixed (${mode})`)}`)
     }
   } else {
     console.log(
-      `${negrita('IA')}         ${rojo('ningún servicio detectado')} ${gris('(revisa con: agente-whatsapp doctor)')}`
+      `${bold('AI')}         ${red('no service detected')} ${gray(`(check with: ${CLI_NAME} doctor)`)}`
     )
   }
-  if (ultimaLineaIA) {
+  if (lastAiLine) {
     console.log(
-      `${' '.repeat(11)}${gris('Última del servicio: ' + ultimaLineaIA.trim())}`
+      `${' '.repeat(11)}${gray('Last from the service: ' + lastAiLine.trim())}`
     )
   }
 
   console.log(
-    `${negrita('Config')}     ${RUTA_CONFIG} ${gris(`(proveedor: ${modo})`)}`
+    `${bold('Config')}     ${CONFIG_PATH} ${gray(`(provider: ${mode})`)}`
   )
-  if (!instalado) {
-    console.log(`${negrita('Log')}        ${RUTA_LOG}`)
+  if (!installed) {
+    console.log(`${bold('Log')}        ${LOG_PATH}`)
     return 3
   }
-  const estadoWhats = qrPendiente
-    ? amarillo('⚠️ QR pendiente de escanear (agente-whatsapp qr)')
-    : sesionVinculada
-      ? verde('sesión vinculada')
-      : gris('sin sesión vinculada todavía')
-  console.log(`${negrita('WhatsApp')}   ${estadoWhats}`)
-  console.log(`${negrita('Tareas')}     ${tareas} activa(s)`)
-  console.log(`${negrita('Log')}        ${RUTA_LOG}`)
-  return activo ? 0 : 3
+  const whatsappStatus = pendingQr
+    ? yellow(`⚠️ QR waiting to be scanned (${CLI_NAME} qr)`)
+    : linkedSession
+      ? green('session linked')
+      : gray('no session linked yet')
+  console.log(`${bold('WhatsApp')}   ${whatsappStatus}`)
+  console.log(`${bold('Tasks')}      ${tasks.length} active`)
+  console.log(`${bold('Log')}        ${LOG_PATH}`)
+  return active ? 0 : 3
 }
 
 // ---------------------------------------------------------------------------
 // logs
 // ---------------------------------------------------------------------------
 
-async function cmdLogs(opciones) {
-  if (opciones.clear) {
+async function cmdLogs(options) {
+  if (options.clear) {
     try {
-      fs.mkdirSync(DIR_LOGS, { recursive: true })
-      fs.writeFileSync(RUTA_LOG, '')
-      console.log(verde('✓') + ` Log vaciado: ${RUTA_LOG}`)
+      fs.mkdirSync(LOGS_DIR, { recursive: true })
+      fs.writeFileSync(LOG_PATH, '')
+      console.log(green('✓') + ` Log cleared: ${LOG_PATH}`)
       return 0
     } catch (err) {
-      console.log(rojo(`❌ No se pudo vaciar el log: ${err.message}`))
+      console.log(red(`❌ Could not clear the log: ${err.message}`))
       return 1
     }
   }
 
-  const n = Math.max(1, Number.parseInt(opciones.lines || '80', 10) || 80)
-  if (!fs.existsSync(RUTA_LOG)) {
-    if (!opciones.follow) {
-      console.log(gris(`Todavía no hay log en ${RUTA_LOG}.`))
+  const n = Math.max(1, Number.parseInt(options.lines || '80', 10) || 80)
+  if (!fs.existsSync(LOG_PATH)) {
+    if (!options.follow) {
+      console.log(gray(`No log yet at ${LOG_PATH}.`))
       return 1
     }
-    console.log(gris(`Esperando a que se cree ${RUTA_LOG}...`))
+    console.log(gray(`Waiting for ${LOG_PATH} to be created...`))
   } else {
-    const lineas = leerUltimasLineas(n)
-    if (lineas.length) console.log(lineas.join('\n'))
+    const lines = readLastLines(n)
+    if (lines.length) console.log(lines.join('\n'))
   }
 
-  if (!opciones.follow) return 0
+  if (!options.follow) return 0
 
   let offset = 0
   try {
-    offset = fs.statSync(RUTA_LOG).size
+    offset = fs.statSync(LOG_PATH).size
   } catch {
     offset = 0
   }
 
   return new Promise(resolve => {
-    const intervalo = setInterval(() => {
+    const interval = setInterval(() => {
       let size
       try {
-        size = fs.statSync(RUTA_LOG).size
+        size = fs.statSync(LOG_PATH).size
       } catch {
         return
       }
       if (size < offset) offset = 0
       if (size === offset) return
-      const leer = Math.min(size - offset, 1024 * 1024)
-      const buffer = Buffer.alloc(leer)
+      const readSize = Math.min(size - offset, 1024 * 1024)
+      const buffer = Buffer.alloc(readSize)
       let fd
       try {
-        fd = fs.openSync(RUTA_LOG, 'r')
-        const leidos = fs.readSync(fd, buffer, 0, leer, size - leer)
+        fd = fs.openSync(LOG_PATH, 'r')
+        const bytesRead = fs.readSync(fd, buffer, 0, readSize, size - readSize)
         offset = size
-        if (leidos > 0) process.stdout.write(buffer.subarray(0, leidos).toString('utf8'))
+        if (bytesRead > 0) {
+          process.stdout.write(buffer.subarray(0, bytesRead).toString('utf8'))
+        }
       } catch {
-        // Reintentar en el siguiente ciclo.
+        // Retry on the next cycle.
       } finally {
         if (fd !== undefined) {
           try {
             fs.closeSync(fd)
           } catch {
-            // Nada que hacer.
+            // Nothing else to do.
           }
         }
       }
     }, 400)
 
-    const parar = () => {
-      clearInterval(intervalo)
-      process.off('SIGINT', parar)
-      process.off('SIGTERM', parar)
+    const stop = () => {
+      clearInterval(interval)
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
       resolve(0)
     }
-    process.on('SIGINT', parar)
-    process.on('SIGTERM', parar)
+    process.on('SIGINT', stop)
+    process.on('SIGTERM', stop)
   })
 }
 
 // ---------------------------------------------------------------------------
-// qr / reset / terminal
+// qr / reset / terminal / man
 // ---------------------------------------------------------------------------
 
 function cmdQr() {
-  const hayTexto = fs.existsSync(RUTA_QR_TXT)
-  const hayImagen = fs.existsSync(RUTA_QR_PNG)
-  if (!hayTexto && !hayImagen) {
-    console.log(amarillo('No hay ningún QR pendiente.'))
-    if (fs.existsSync(path.join(RUTA_AUTH, 'session'))) {
-      console.log(gris('La sesión de WhatsApp ya está vinculada.'))
+  const hasText = fs.existsSync(QR_TXT_PATH)
+  const hasImage = fs.existsSync(QR_PNG_PATH)
+  if (!hasText && !hasImage) {
+    console.log(yellow('There is no pending QR code.'))
+    if (fs.existsSync(path.join(AUTH_PATH, 'session'))) {
+      console.log(gray('The WhatsApp session is already linked.'))
     }
-    console.log(
-      gris('Si necesitas volver a vincular: agente-whatsapp reset')
-    )
+    console.log(gray(`To link again: ${CLI_NAME} reset`))
     return 0
   }
-  if (hayImagen) console.log(`🖼️ Imagen del QR: ${RUTA_QR_PNG}`)
-  if (hayTexto) {
-    const codigo = fs.readFileSync(RUTA_QR_TXT, 'utf8').trim()
-    let mostrado = false
+  if (hasImage) console.log(`🖼️ QR image: ${QR_PNG_PATH}`)
+  if (hasText) {
+    const code = fs.readFileSync(QR_TXT_PATH, 'utf8').trim()
+    let shown = false
     try {
       const qrcodeTerminal = require('qrcode-terminal')
-      if (codigo) {
-        qrcodeTerminal.generate(codigo, { small: true })
-        mostrado = true
+      if (code) {
+        qrcodeTerminal.generate(code, { small: true })
+        shown = true
       }
     } catch {
-      // Sin qrcode-terminal: mostrar el texto.
+      // Without qrcode-terminal: show the raw text.
     }
-    if (!mostrado) console.log(codigo)
+    if (!shown) console.log(code)
   }
   console.log('')
-  console.log('📱 WhatsApp → Dispositivos vinculados → Vincular un dispositivo')
+  console.log('📱 WhatsApp → Linked devices → Link a device')
   return 0
 }
 
-async function cmdReset(opciones) {
-  const yes = Boolean(opciones.yes)
-  const interactivo = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+async function cmdReset(options) {
+  const yes = Boolean(options.yes)
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
   if (!yes) {
-    if (!interactivo) {
-      console.log(rojo('❌ En modo no interactivo usa --yes para reiniciar la sesión.'))
+    if (!interactive) {
+      console.log(red('❌ In non-interactive mode use --yes to reset the session.'))
       return 1
     }
-    const resp = await preguntar(
-      '¿Desvincular la sesión de WhatsApp actual y pedir un QR nuevo? [s/N] '
+    const answer = await ask(
+      'Unlink the current WhatsApp session and request a new QR code? [y/N] '
     )
-    if (!/^s|^y/i.test(resp)) {
-      console.log('Cancelado.')
+    if (!/^y/i.test(answer)) {
+      console.log('Cancelled.')
       return 0
     }
   }
-  if (!requiereInstalado()) return 1
-  const backend = obtenerBackend()
+  if (!requireInstalled()) return 1
+  const backend = getBackend()
 
-  backend.detener()
-  limpiarSocketArchivo()
+  backend.stop()
+  cleanSocketFile()
 
-  if (fs.existsSync(RUTA_AUTH)) {
-    const respaldo = `${RUTA_AUTH}.bak-${fechaCompacta()}`
+  if (fs.existsSync(AUTH_PATH)) {
+    const backup = `${AUTH_PATH}.bak-${compactTimestamp()}`
     try {
-      fs.renameSync(RUTA_AUTH, respaldo)
-      console.log(
-        verde('✓') + ` Sesión anterior apartada en ${respaldo}`
-      )
+      fs.renameSync(AUTH_PATH, backup)
+      console.log(green('✓') + ` Previous session moved to ${backup}`)
     } catch (err) {
-      console.log(amarillo(`⚠️ No se pudo apartar la sesión: ${err.message}`))
+      console.log(yellow(`⚠️ Could not move the session aside: ${err.message}`))
     }
   }
-  for (const archivo of [RUTA_QR_TXT, RUTA_QR_PNG]) {
+  for (const file of [QR_TXT_PATH, QR_PNG_PATH]) {
     try {
-      fs.rmSync(archivo, { force: true })
+      fs.rmSync(file, { force: true })
     } catch {
-      // Sin QR previo.
+      // No previous QR.
     }
   }
 
-  const r = backend.iniciar()
+  const r = backend.start()
   if (!r.ok) {
-    console.log(rojo('❌ No se pudo arrancar el agente tras reiniciar la sesión.'))
-    if (r.error) console.log(gris(r.error))
+    console.log(red('❌ Could not start the agent after resetting the session.'))
+    if (r.error) console.log(gray(r.error))
     return 1
   }
-  await esperar(1500)
-  console.log(verde('✅ Agente encendido con una sesión nueva.'))
-  console.log(
-    'Espera unos segundos y escanea el QR con: agente-whatsapp qr'
-  )
+  await sleep(1500)
+  console.log(green('✅ Agent started with a fresh session.'))
+  console.log(`Wait a few seconds and scan the QR code with: ${CLI_NAME} qr`)
   return 0
 }
 
 function cmdTerminal() {
-  const r = ejecutar(
+  const r = run(
     process.execPath,
-    [path.join(DIR_PROYECTO, 'chat_terminal.js')],
-    { inherit: true, cwd: DIR_PROYECTO }
+    [path.join(PROJECT_DIR, 'chat_terminal.js')],
+    { inherit: true, cwd: PROJECT_DIR }
   )
   return r.ok ? 0 : r.status || 1
+}
+
+function cmdMan(options) {
+  if (options.path) {
+    console.log(manPageSource())
+    return 0
+  }
+  const source = manPageSource()
+  const file = fs.existsSync(source) ? source : installedManPage()
+  const man = findInPath('man')
+  if (man && file && fs.existsSync(file)) {
+    const r = run(man, ['-l', file], { inherit: true })
+    if (r.ok) return 0
+  }
+  if (man) {
+    const r = run(man, [CLI_NAME], { inherit: true })
+    if (r.ok) return 0
+  }
+  showHelp('')
+  console.log('')
+  console.log(
+    gray('Could not open the man page (man is not available). Showing CLI help instead.')
+  )
+  return 0
 }
 
 // ---------------------------------------------------------------------------
 // ai
 // ---------------------------------------------------------------------------
 
-function proveedoresConocidos() {
+function knownProviders() {
   return new Set([
     'ollama',
     'custom',
-    ...PROVEEDORES_LOCALES_OPENAI.map(p => p.id),
-    ...PROVEEDORES_NUBE.map(p => p.id)
+    ...LOCAL_OPENAI_PROVIDERS.map(p => p.id),
+    ...CLOUD_PROVIDERS.map(p => p.id)
   ])
 }
 
-async function cmdAi(resto, opciones) {
-  const config = cargarConfig()
-  const accion = (resto[0] || '').toLowerCase()
+async function cmdAi(rest, options) {
+  const config = loadConfig()
+  const action = (rest[0] || '').toLowerCase()
 
-  if (
-    !accion ||
-    accion === 'list' ||
-    accion === 'listar' ||
-    accion === 'detect' ||
-    accion === 'detectar'
-  ) {
-    const candidatos = await detectarConFlags(config, {})
+  if (!action || action === 'list' || action === 'detect') {
+    const candidates = await detectWithFlags(config, {})
     console.log(
-      `${negrita('Modo configurado:')} ${config.provider || 'auto'}` +
-        (config.model ? gris(` (modelo: ${config.model})`) : '')
+      `${bold('Configured mode:')} ${config.provider || 'auto'}` +
+        (config.model ? gray(` (model: ${config.model})`) : '')
     )
-    if (!candidatos.length) {
-      console.log(amarillo('No se detectó ningún servicio de IA.'))
+    if (!candidates.length) {
+      console.log(yellow('No AI service detected.'))
     } else {
-      console.log(negrita('Servicios detectados:'))
-      candidatos.forEach((c, i) => {
+      console.log(bold('Detected services:'))
+      candidates.forEach((c, i) => {
         console.log(
-          `  ${i + 1}. ${negrita(c.nombre)} · ${c.model} ${gris(`(${c.url})`)}${
-            c.local ? ' ' + verde('[local]') : ''
+          `  ${i + 1}. ${bold(c.name)} · ${c.model} ${gray(`(${c.url})`)}${
+            c.local ? ' ' + green('[local]') : ''
           }`
         )
       })
     }
     console.log('')
-    console.log('Uso:')
-    console.log('  agente-whatsapp ai auto')
+    console.log('Usage:')
+    console.log(`  ${CLI_NAME} ai auto`)
     console.log(
-      '  agente-whatsapp ai set <proveedor> [--model <modelo>] [--url <url>] [--api-key <clave>]'
+      `  ${CLI_NAME} ai set <provider> [--model <model>] [--url <url>] [--api-key <key>]`
     )
-    console.log('  agente-whatsapp ai test [texto de prueba]')
+    console.log(`  ${CLI_NAME} ai test [test text]`)
     return 0
   }
 
-  if (accion === 'auto') {
-    const nueva = { ...config, provider: 'auto' }
-    guardarConfig(nueva)
-    console.log(verde('✅ Proveedor en modo automático.'))
-    console.log(gris('Reinicia para aplicar: agente-whatsapp restart'))
+  if (action === 'auto') {
+    saveConfig({ ...config, provider: 'auto' })
+    console.log(green('✅ Provider set to automatic mode.'))
+    console.log(gray(`Restart to apply: ${CLI_NAME} restart`))
     return 0
   }
 
-  if (accion === 'set' || accion === 'usar' || accion === 'use') {
-    const id = normalizarNombreProveedor(resto[1])
+  if (action === 'set' || action === 'use') {
+    const id = normalizeProviderName(rest[1])
     if (!id) {
       console.log(
-        rojo('❌ Indica el proveedor. Ejemplo: agente-whatsapp ai set ollama')
+        red(`❌ Specify the provider. Example: ${CLI_NAME} ai set ollama`)
       )
       return 1
     }
-    const conocidos = proveedoresConocidos()
-    if (!conocidos.has(id)) {
-      console.log(rojo(`❌ Proveedor desconocido: ${resto[1]}`))
-      console.log(gris('Disponibles: ' + [...conocidos].join(', ')))
+    const known = knownProviders()
+    if (!known.has(id)) {
+      console.log(red(`❌ Unknown provider: ${rest[1]}`))
+      console.log(gray('Available: ' + [...known].join(', ')))
       return 1
     }
-    const nueva = configConFlags(config, {
+    const next = configWithFlags(config, {
       provider: id,
-      model: opciones.model,
-      url: opciones.url,
-      'api-key': opciones['api-key']
+      model: options.model,
+      url: options.url,
+      'api-key': options['api-key']
     })
-    nueva.provider = id
-    // Los valores específicos viven dentro de providers[id]; no forzamos
-    // el modelo/url/clave global para no afectar a otros proveedores.
-    nueva.model = config.model || ''
-    nueva.url = ''
-    nueva.apiKey = ''
-    guardarConfig(nueva)
-    console.log(verde(`✅ Proveedor configurado: ${id}.`))
-    if (opciones.model) console.log(`   Modelo: ${opciones.model}`)
-    console.log(gris('Reinicia para aplicar: agente-whatsapp restart'))
+    next.provider = id
+    // Provider-specific values live inside providers[id]; do not force the
+    // global model/url/key so other providers are unaffected.
+    next.model = config.model || ''
+    next.url = ''
+    next.apiKey = ''
+    saveConfig(next)
+    console.log(green(`✅ Provider configured: ${id}.`))
+    if (options.model) console.log(`   Model: ${options.model}`)
+    console.log(gray(`Restart to apply: ${CLI_NAME} restart`))
     return 0
   }
 
-  if (accion === 'test' || accion === 'probar') {
+  if (action === 'test') {
     const prompt =
-      resto.slice(1).join(' ').trim() ||
-      'Responde con una sola palabra: hola'
-    const cliente = crearClienteIA({
+      rest.slice(1).join(' ').trim() ||
+      'Reply with a single word: hello'
+    const client = createAIClient({
       config,
       logger: { log() {}, error() {} }
     })
     try {
-      await cliente.iniciar()
-      const info = cliente.actual()
+      await client.init()
+      const info = client.current()
       if (!info) {
-        console.log(rojo('❌ No se detectó ningún servicio de IA disponible.'))
+        console.log(red('❌ No available AI service detected.'))
         return 1
       }
-      const respuesta = await cliente.chat({
+      const answer = await client.chat({
         messages: [{ role: 'user', content: prompt }],
         json: false,
         temperature: 0
       })
       console.log(
-        verde('✅') +
-          ` ${info.nombre} · ${info.model} ${gris(`(${info.url})`)}`
+        green('✅') +
+          ` ${info.name} · ${info.model} ${gray(`(${info.url})`)}`
       )
-      console.log(respuesta.texto)
+      console.log(answer.text)
       return 0
     } catch (err) {
-      console.log(rojo(`❌ La prueba de IA falló: ${err.message}`))
+      console.log(red(`❌ AI test failed: ${err.message}`))
       return 1
     }
   }
 
-  console.log(rojo(`❌ Acción desconocida para ai: ${accion}`))
+  console.log(red(`❌ Unknown ai action: ${action}`))
   console.log(
-    gris('Usa: agente-whatsapp ai | ai auto | ai set <proveedor> | ai test [texto]')
+    gray(`Use: ${CLI_NAME} ai | ai auto | ai set <provider> | ai test [text]`)
   )
   return 1
 }
@@ -1549,172 +1584,178 @@ async function cmdAi(resto, opciones) {
 // config
 // ---------------------------------------------------------------------------
 
-const CLAVES_PROHIBIDAS = new Set(['__proto__', 'constructor', 'prototype'])
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-function leerRuta(objeto, ruta) {
-  const partes = String(ruta || '').split('.').filter(Boolean)
-  let actual = objeto
-  for (const parte of partes) {
-    if (CLAVES_PROHIBIDAS.has(parte)) return undefined
-    if (!actual || typeof actual !== 'object' || !(parte in actual)) {
+function readPath(object, keyPath) {
+  const parts = String(keyPath || '').split('.').filter(Boolean)
+  let current = object
+  for (const part of parts) {
+    if (FORBIDDEN_KEYS.has(part)) return undefined
+    if (!current || typeof current !== 'object' || !(part in current)) {
       return undefined
     }
-    actual = actual[parte]
+    current = current[part]
   }
-  return actual
+  return current
 }
 
-function escribirRuta(objeto, ruta, valor, borrar = false) {
-  const partes = String(ruta || '').split('.').filter(Boolean)
-  if (!partes.length) throw new Error('Ruta vacía')
-  if (partes.some(p => CLAVES_PROHIBIDAS.has(p))) {
-    throw new Error('Ruta no permitida')
+function writePath(object, keyPath, value, remove = false) {
+  const parts = String(keyPath || '').split('.').filter(Boolean)
+  if (!parts.length) throw new Error('Empty path')
+  if (parts.some(p => FORBIDDEN_KEYS.has(p))) {
+    throw new Error('Path not allowed')
   }
-  let actual = objeto
-  for (let i = 0; i < partes.length - 1; i++) {
-    const parte = partes[i]
-    if (!actual[parte] || typeof actual[parte] !== 'object' || Array.isArray(actual[parte])) {
-      actual[parte] = {}
+  let current = object
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i]
+    if (
+      !current[part] ||
+      typeof current[part] !== 'object' ||
+      Array.isArray(current[part])
+    ) {
+      current[part] = {}
     }
-    actual = actual[parte]
+    current = current[part]
   }
-  const ultima = partes[partes.length - 1]
-  if (borrar) {
-    delete actual[ultima]
+  const last = parts[parts.length - 1]
+  if (remove) {
+    delete current[last]
   } else {
-    actual[ultima] = valor
+    current[last] = value
   }
 }
 
-function parsearValorConfig(valor, clave) {
-  const esSecreto = /apikey|api_key|token|secret/i.test(clave)
-  if (esSecreto) return String(valor)
+function parseConfigValue(value, key) {
+  const isSecret = /apikey|api_key|token|secret/i.test(key)
+  if (isSecret) return String(value)
   try {
-    return JSON.parse(valor)
+    return JSON.parse(value)
   } catch {
-    return String(valor)
+    return String(value)
   }
 }
 
-function enmascararSecretos(valor) {
-  if (Array.isArray(valor)) return valor.map(enmascararSecretos)
-  if (!valor || typeof valor !== 'object') return valor
-  const copia = {}
-  for (const [clave, contenido] of Object.entries(valor)) {
-    if (/apikey|api_key|token|secret/i.test(clave) && typeof contenido === 'string' && contenido) {
-      copia[clave] =
-        contenido.length > 10
-          ? `${contenido.slice(0, 4)}…${contenido.slice(-2)}`
+function maskSecrets(value) {
+  if (Array.isArray(value)) return value.map(maskSecrets)
+  if (!value || typeof value !== 'object') return value
+  const copy = {}
+  for (const [key, content] of Object.entries(value)) {
+    if (
+      /apikey|api_key|token|secret/i.test(key) &&
+      typeof content === 'string' &&
+      content
+    ) {
+      copy[key] =
+        content.length > 10
+          ? `${content.slice(0, 4)}…${content.slice(-2)}`
           : '***'
     } else {
-      copia[clave] = enmascararSecretos(contenido)
+      copy[key] = maskSecrets(content)
     }
   }
-  return copia
+  return copy
 }
 
-async function cmdConfig(resto, opciones) {
-  const accion = (resto[0] || 'show').toLowerCase()
+async function cmdConfig(rest, options) {
+  const action = (rest[0] || 'show').toLowerCase()
 
-  if (accion === 'path' || accion === 'ruta') {
-    console.log(RUTA_CONFIG)
+  if (action === 'path') {
+    console.log(CONFIG_PATH)
     return 0
   }
 
-  if (accion === 'show' || accion === 'mostrar' || accion === 'ver') {
-    const config = cargarConfig()
-    const salida =
-      opciones.raw || opciones.secrets ? config : enmascararSecretos(config)
-    console.log(JSON.stringify(salida, null, 2))
-    if (!fs.existsSync(RUTA_CONFIG)) {
+  if (action === 'show') {
+    const config = loadConfig()
+    const output =
+      options.raw || options.secrets ? config : maskSecrets(config)
+    console.log(JSON.stringify(output, null, 2))
+    if (!fs.existsSync(CONFIG_PATH)) {
       console.log('')
       console.log(
-        gris(`(No existe todavía el archivo; se creará con: agente-whatsapp install)`)
+        gray(`(The file does not exist yet; it will be created by: ${CLI_NAME} install)`)
       )
     }
     return 0
   }
 
-  if (accion === 'get' || accion === 'obtener') {
-    const clave = resto[1]
-    if (!clave) {
-      console.log(rojo('❌ Uso: agente-whatsapp config get <clave>'))
+  if (action === 'get') {
+    const key = rest[1]
+    if (!key) {
+      console.log(red(`❌ Usage: ${CLI_NAME} config get <key>`))
       return 1
     }
-    const valor = leerRuta(cargarConfig(), clave)
-    if (valor === undefined) {
-      console.log(rojo(`❌ La clave "${clave}" no existe.`))
+    const value = readPath(loadConfig(), key)
+    if (value === undefined) {
+      console.log(red(`❌ Key "${key}" does not exist.`))
       return 1
     }
-    console.log(typeof valor === 'string' ? valor : JSON.stringify(valor, null, 2))
+    console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2))
     return 0
   }
 
-  if (accion === 'set' || accion === 'establecer') {
-    const clave = resto[1]
-    if (!clave || resto.length < 3) {
-      console.log(
-        rojo('❌ Uso: agente-whatsapp config set <clave> <valor>')
-      )
+  if (action === 'set') {
+    const key = rest[1]
+    if (!key || rest.length < 3) {
+      console.log(red(`❌ Usage: ${CLI_NAME} config set <key> <value>`))
       return 1
     }
-    const valorBruto = resto.slice(2).join(' ')
-    const config = cargarConfig()
+    const rawValue = rest.slice(2).join(' ')
+    const config = loadConfig()
     try {
-      escribirRuta(config, clave, parsearValorConfig(valorBruto, clave))
-      guardarConfig(config)
+      writePath(config, key, parseConfigValue(rawValue, key))
+      saveConfig(config)
     } catch (err) {
-      console.log(rojo(`❌ ${err.message}`))
+      console.log(red(`❌ ${err.message}`))
       return 1
     }
-    console.log(verde(`✅ ${clave} actualizado.`))
+    console.log(green(`✅ ${key} updated.`))
     return 0
   }
 
-  if (accion === 'unset' || accion === 'borrar' || accion === 'eliminar') {
-    const clave = resto[1]
-    if (!clave) {
-      console.log(rojo('❌ Uso: agente-whatsapp config unset <clave>'))
+  if (action === 'unset') {
+    const key = rest[1]
+    if (!key) {
+      console.log(red(`❌ Usage: ${CLI_NAME} config unset <key>`))
       return 1
     }
-    const config = cargarConfig()
+    const config = loadConfig()
     try {
-      escribirRuta(config, clave, undefined, true)
-      guardarConfig(config)
+      writePath(config, key, undefined, true)
+      saveConfig(config)
     } catch (err) {
-      console.log(rojo(`❌ ${err.message}`))
+      console.log(red(`❌ ${err.message}`))
       return 1
     }
-    console.log(verde(`✅ ${clave} eliminado.`))
+    console.log(green(`✅ ${key} removed.`))
     return 0
   }
 
-  if (accion === 'reset' || accion === 'restablecer') {
-    const yes = Boolean(opciones.yes)
-    const interactivo = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  if (action === 'reset') {
+    const yes = Boolean(options.yes)
+    const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
     if (!yes) {
-      if (!interactivo) {
+      if (!interactive) {
         console.log(
-          rojo('❌ En modo no interactivo usa --yes para restablecer la configuración.')
+          red('❌ In non-interactive mode use --yes to reset the configuration.')
         )
         return 1
       }
-      const resp = await preguntar(
-        '¿Restablecer la configuración a los valores por defecto? [s/N] '
+      const answer = await ask(
+        'Reset the configuration to default values? [y/N] '
       )
-      if (!/^s|^y/i.test(resp)) {
-        console.log('Cancelado.')
+      if (!/^y/i.test(answer)) {
+        console.log('Cancelled.')
         return 0
       }
     }
-    guardarConfig({ ...CONFIG_POR_DEFECTO, providers: {} })
-    console.log(verde('✅ Configuración restablecida.'))
+    saveConfig({ ...DEFAULT_CONFIG, providers: {} })
+    console.log(green('✅ Configuration reset.'))
     return 0
   }
 
-  if (accion === 'edit' || accion === 'editar') {
-    if (!fs.existsSync(RUTA_CONFIG)) {
-      guardarConfig({ ...CONFIG_POR_DEFECTO, providers: {} })
+  if (action === 'edit') {
+    if (!fs.existsSync(CONFIG_PATH)) {
+      saveConfig({ ...DEFAULT_CONFIG, providers: {} })
     }
     const editor =
       process.env.VISUAL ||
@@ -1726,144 +1767,138 @@ async function cmdConfig(resto, opciones) {
           : 'nano')
     const args =
       process.platform === 'darwin' && editor.endsWith('open')
-        ? ['-t', RUTA_CONFIG]
-        : [RUTA_CONFIG]
-    const r = ejecutar(editor, args, { inherit: true })
+        ? ['-t', CONFIG_PATH]
+        : [CONFIG_PATH]
+    const r = run(editor, args, { inherit: true })
     if (!r.ok) {
       console.log(
-        amarillo(
-          `⚠️ No se pudo abrir el editor "${editor}". Edita manualmente: ${RUTA_CONFIG}`
+        yellow(
+          `⚠️ Could not open editor "${editor}". Edit it manually: ${CONFIG_PATH}`
         )
       )
       return 1
     }
     try {
-      JSON.parse(fs.readFileSync(RUTA_CONFIG, 'utf8'))
-      console.log(verde('✅ Configuración válida.'))
+      JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'))
+      console.log(green('✅ Valid configuration.'))
       return 0
     } catch (err) {
-      console.log(rojo(`❌ La configuración quedó con JSON inválido: ${err.message}`))
+      console.log(red(`❌ The configuration has invalid JSON: ${err.message}`))
       return 1
     }
   }
 
-  console.log(rojo(`❌ Acción desconocida para config: ${accion}`))
+  console.log(red(`❌ Unknown config action: ${action}`))
   console.log(
-    gris(
-      'Usa: agente-whatsapp config [show|path|get <clave>|set <clave> <valor>|unset <clave>|reset|edit]'
+    gray(
+      `Use: ${CLI_NAME} config [show|path|get <key>|set <key> <value>|unset <key>|reset|edit]`
     )
   )
   return 1
 }
 
 // ---------------------------------------------------------------------------
-// tasks (tareas guardadas)
+// tasks
 // ---------------------------------------------------------------------------
 
-function leerTareas() {
+function readTasks() {
   try {
-    const datos = JSON.parse(fs.readFileSync(RUTA_TAREAS, 'utf8'))
+    const data = JSON.parse(fs.readFileSync(TASKS_PATH, 'utf8'))
     return {
-      siguienteId: Number.isInteger(datos?.siguienteId)
-        ? datos.siguienteId
-        : 1,
-      tareas: Array.isArray(datos?.tareas) ? datos.tareas : []
+      nextId: Number.isInteger(data?.nextId) ? data.nextId : 1,
+      tasks: Array.isArray(data?.tasks) ? data.tasks : []
     }
   } catch {
-    return { siguienteId: 1, tareas: [] }
+    return { nextId: 1, tasks: [] }
   }
 }
 
-function guardarTareas(datos) {
-  fs.mkdirSync(path.dirname(RUTA_TAREAS), { recursive: true })
-  fs.writeFileSync(RUTA_TAREAS, JSON.stringify(datos, null, 2) + '\n')
+function saveTasks(data) {
+  fs.mkdirSync(path.dirname(TASKS_PATH), { recursive: true })
+  fs.writeFileSync(TASKS_PATH, JSON.stringify(data, null, 2) + '\n')
 }
 
-function describirTareaCli(tarea) {
-  if (tarea.tipo === 'vigilar_chat') {
-    return `Vigilar "${tarea.chat}" (avisar de cada mensaje nuevo)`
+function describeTaskCli(task) {
+  if (task.type === 'watch_chat') {
+    return `Watch "${task.chat}" (notify on every new message)`
   }
-  if (tarea.tipo === 'avisar_persona') {
-    return `Avisar cuando "${tarea.persona}" escriba en "${tarea.chat}"`
+  if (task.type === 'notify_person') {
+    const place = task.chat ? ` in "${task.chat}"` : ' in any chat'
+    return `Notify when "${task.person}" writes${place}`
   }
-  if (tarea.tipo === 'auto_responder') {
-    return `Responder en "${tarea.chat}": "${tarea.texto}"`
+  if (task.type === 'auto_reply') {
+    return `Auto-reply in "${task.chat}": "${task.text}"`
   }
-  return JSON.stringify(tarea)
+  return JSON.stringify(task)
 }
 
-async function cmdTasks(resto, opciones) {
-  const accion = (resto[0] || 'list').toLowerCase()
-  const datos = leerTareas()
+async function cmdTasks(rest, options) {
+  const action = (rest[0] || 'list').toLowerCase()
+  const data = readTasks()
 
-  if (
-    accion === 'list' ||
-    accion === 'listar' ||
-    accion === 'ls' ||
-    accion === 'show'
-  ) {
-    if (!datos.tareas.length) {
-      console.log(gris('No hay tareas activas.'))
+  if (action === 'list' || action === 'ls' || action === 'show') {
+    if (!data.tasks.length) {
+      console.log(gray('There are no active tasks.'))
       return 0
     }
-    console.log(negrita(`${datos.tareas.length} tarea(s):`))
-    for (const tarea of datos.tareas) {
+    console.log(bold(`${data.tasks.length} task(s):`))
+    for (const task of data.tasks) {
       console.log(
-        `  ${negrita(tarea.id)}  ${describirTareaCli(tarea)}${
-          tarea.creada ? gris(` · ${fechaLegible(tarea.creada)}`) : ''
+        `  ${bold(task.id)}  ${describeTaskCli(task)}${
+          task.createdAt ? gray(` · ${formatDate(task.createdAt)}`) : ''
         }`
       )
     }
     return 0
   }
 
-  if (accion === 'remove' || accion === 'eliminar' || accion === 'rm') {
-    const id = normalizarNombreProveedor(resto[1])
+  if (action === 'remove' || action === 'rm') {
+    const id = String(rest[1] || '').trim().toLowerCase()
     if (!id) {
-      console.log(rojo('❌ Uso: agente-whatsapp tasks remove <id>'))
+      console.log(red(`❌ Usage: ${CLI_NAME} tasks remove <id>`))
       return 1
     }
-    const antes = datos.tareas.length
-    datos.tareas = datos.tareas.filter(
-      t => String(t.id).toLowerCase() !== id.toLowerCase()
+    const before = data.tasks.length
+    data.tasks = data.tasks.filter(
+      t => String(t.id).toLowerCase() !== id
     )
-    if (datos.tareas.length === antes) {
-      console.log(rojo(`❌ No existe la tarea "${resto[1]}".`))
+    if (data.tasks.length === before) {
+      console.log(red(`❌ Task "${rest[1]}" does not exist.`))
       return 1
     }
-    guardarTareas(datos)
-    console.log(verde(`✅ Tarea ${resto[1]} eliminada.`))
+    saveTasks(data)
+    console.log(green(`✅ Task ${rest[1]} removed.`))
     return 0
   }
 
-  if (accion === 'clear' || accion === 'vaciar' || accion === 'limpiar') {
-    const yes = Boolean(opciones.yes)
-    const interactivo = Boolean(process.stdin.isTTY && process.stdout.isTTY)
-    if (!datos.tareas.length) {
-      console.log(gris('No hay tareas que borrar.'))
+  if (action === 'clear') {
+    const yes = Boolean(options.yes)
+    const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+    if (!data.tasks.length) {
+      console.log(gray('There are no tasks to delete.'))
       return 0
     }
     if (!yes) {
-      if (!interactivo) {
-        console.log(rojo('❌ En modo no interactivo usa --yes para borrar las tareas.'))
+      if (!interactive) {
+        console.log(red('❌ In non-interactive mode use --yes to delete the tasks.'))
         return 1
       }
-      const resp = await preguntar(
-        `¿Borrar las ${datos.tareas.length} tarea(s) guardadas? [s/N] `
+      const answer = await ask(
+        `Delete the ${data.tasks.length} saved task(s)? [y/N] `
       )
-      if (!/^s|^y/i.test(resp)) {
-        console.log('Cancelado.')
+      if (!/^y/i.test(answer)) {
+        console.log('Cancelled.')
         return 0
       }
     }
-    datos.tareas = []
-    guardarTareas(datos)
-    console.log(verde('✅ Tareas borradas.'))
+    data.tasks = []
+    saveTasks(data)
+    console.log(green('✅ Tasks deleted.'))
     return 0
   }
 
-  console.log(rojo(`❌ Acción desconocida para tasks: ${accion}`))
-  console.log(gris('Usa: agente-whatsapp tasks [list|remove <id>|clear]'))
+  console.log(red(`❌ Unknown tasks action: ${action}`))
+  console.log(gray(`Use: ${CLI_NAME} tasks [list|remove <id>|clear]`))
   return 1
 }
 
@@ -1871,65 +1906,56 @@ async function cmdTasks(resto, opciones) {
 // autostart
 // ---------------------------------------------------------------------------
 
-async function cmdAutostart(resto) {
-  const backend = obtenerBackend()
-  const accion = (resto[0] || 'status').toLowerCase()
-  const estado = backend.estado()
+async function cmdAutostart(rest) {
+  const backend = getBackend()
+  const action = (rest[0] || 'status').toLowerCase()
+  const status = backend.status()
 
-  if (accion === 'status' || accion === 'estado' || accion === 'ver') {
-    const hab =
-      estado.habilitado === true || estado.habilitado === 'enabled'
-        ? verde('sí')
-        : estado.habilitado === false || estado.habilitado === 'disabled'
-          ? amarillo('no')
-          : gris('no disponible')
-    console.log(`${negrita('Gestor:')}       ${backend.nombre}`)
-    console.log(`${negrita('Instalado:')}     ${estado.instalado ? 'sí' : 'no'}`)
-    console.log(`${negrita('Autoarranque:')}  ${hab}`)
-    if (estado.lingering !== null && estado.lingering !== undefined) {
+  if (action === 'status') {
+    const enabled =
+      status.enabled === true || status.enabled === 'enabled'
+        ? green('yes')
+        : status.enabled === false || status.enabled === 'disabled'
+          ? yellow('no')
+          : gray('not available')
+    console.log(`${bold('Manager:')}     ${backend.name}`)
+    console.log(`${bold('Installed:')}   ${status.installed ? 'yes' : 'no'}`)
+    console.log(`${bold('Auto-start:')}  ${enabled}`)
+    if (status.lingering !== null && status.lingering !== undefined) {
       console.log(
-        `${negrita('Lingering:')}     ${estado.lingering ? 'sí (sigue tras cerrar sesión)' : 'no'}`
+        `${bold('Lingering:')}   ${status.lingering ? 'yes (keeps running after logout)' : 'no'}`
       )
     }
     return 0
   }
 
-  if (
-    accion === 'on' ||
-    accion === 'enable' ||
-    accion === 'activar' ||
-    accion === 'activar'
-  ) {
-    if (!estado.instalado) {
-      if (!requiereInstalado()) return 1
+  if (action === 'on' || action === 'enable') {
+    if (!status.installed) {
+      if (!requireInstalled()) return 1
     }
-    const r = backend.habilitarAutoarranque(true)
+    const r = backend.setAutoStart(true)
     if (!r.ok) {
-      console.log(rojo('❌ No se pudo activar el autoarranque.'))
-      if (r.error) console.log(gris(r.error))
+      console.log(red('❌ Could not enable auto-start.'))
+      if (r.error) console.log(gray(r.error))
       return 1
     }
-    console.log(verde('✅ Autoarranque activado.'))
+    console.log(green('✅ Auto-start enabled.'))
     return 0
   }
 
-  if (
-    accion === 'off' ||
-    accion === 'disable' ||
-    accion === 'desactivar'
-  ) {
-    const r = backend.habilitarAutoarranque(false)
+  if (action === 'off' || action === 'disable') {
+    const r = backend.setAutoStart(false)
     if (!r.ok) {
-      console.log(rojo('❌ No se pudo desactivar el autoarranque.'))
-      if (r.error) console.log(gris(r.error))
+      console.log(red('❌ Could not disable auto-start.'))
+      if (r.error) console.log(gray(r.error))
       return 1
     }
-    console.log(verde('✅ Autoarranque desactivado.'))
+    console.log(green('✅ Auto-start disabled.'))
     return 0
   }
 
-  console.log(rojo(`❌ Acción desconocida para autostart: ${accion}`))
-  console.log(gris('Usa: agente-whatsapp autostart [status|on|off]'))
+  console.log(red(`❌ Unknown autostart action: ${action}`))
+  console.log(gray(`Use: ${CLI_NAME} autostart [status|on|off]`))
   return 1
 }
 
@@ -1937,232 +1963,232 @@ async function cmdAutostart(resto) {
 // doctor
 // ---------------------------------------------------------------------------
 
-async function cmdDoctor(opciones) {
-  const resultados = []
-  const agregar = (nivel, titulo, detalle = '') =>
-    resultados.push({ nivel, titulo, detalle })
+async function cmdDoctor(options) {
+  const results = []
+  const add = (level, title, detail = '') =>
+    results.push({ level, title, detail })
 
   const major = Number(String(process.versions.node).split('.')[0])
   if (major >= 18) {
-    agregar('ok', `Node.js ${process.version}`)
+    add('ok', `Node.js ${process.version}`)
   } else {
-    agregar(
+    add(
       'error',
-      `Node.js ${process.version} es demasiado antiguo`,
-      'Se requiere Node.js 18 o superior.'
+      `Node.js ${process.version} is too old`,
+      'Node.js 18 or newer is required.'
     )
   }
 
-  const backend = obtenerBackend()
-  agregar(
+  const backend = getBackend()
+  add(
     'ok',
-    `Sistema: ${process.platform} ${process.arch}`,
-    `Gestor de servicio: ${backend.nombre}`
+    `System: ${process.platform} ${process.arch}`,
+    `Service manager: ${backend.name}`
   )
 
-  const faltantes = []
+  const missing = []
   for (const dep of ['whatsapp-web.js', 'qrcode-terminal', 'qrcode']) {
     try {
-      require.resolve(dep, { paths: [DIR_PROYECTO] })
+      require.resolve(dep, { paths: [PROJECT_DIR] })
     } catch {
-      faltantes.push(dep)
+      missing.push(dep)
     }
   }
-  if (faltantes.length) {
-    agregar(
+  if (missing.length) {
+    add(
       'error',
-      `Dependencias de Node faltantes: ${faltantes.join(', ')}`,
-      'Ejecuta: agente-whatsapp install --force'
+      `Missing Node dependencies: ${missing.join(', ')}`,
+      `Run: ${CLI_NAME} install --force`
     )
   } else {
-    agregar('ok', 'Dependencias de Node instaladas')
+    add('ok', 'Node dependencies installed')
   }
 
-  const config = cargarConfig()
-  const navegador = detectarNavegador(config)
-  if (navegador) {
-    agregar('ok', `Navegador: ${navegador}`)
+  const config = loadConfig()
+  const browser = detectBrowser(config)
+  if (browser) {
+    add('ok', `Browser: ${browser}`)
   } else {
-    agregar(
+    add(
       'warn',
-      'No se detectó navegador del sistema',
-      'Se usará el de Puppeteer si está descargado; o instala Chromium/Chrome y ejecuta install.'
+      'No system browser detected',
+      "Puppeteer's bundled browser will be used if downloaded; otherwise install Chromium/Chrome and run install."
     )
   }
 
-  if (!fs.existsSync(RUTA_CONFIG)) {
-    agregar(
+  if (!fs.existsSync(CONFIG_PATH)) {
+    add(
       'warn',
-      'Sin archivo de configuración',
-      'Se creará con: agente-whatsapp install'
+      'No configuration file',
+      `It will be created by: ${CLI_NAME} install`
     )
   } else {
     try {
-      JSON.parse(fs.readFileSync(RUTA_CONFIG, 'utf8'))
-      agregar('ok', `Configuración válida: ${RUTA_CONFIG}`)
+      JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'))
+      add('ok', `Valid configuration: ${CONFIG_PATH}`)
       if (process.platform !== 'win32') {
-        const modo = fs.statSync(RUTA_CONFIG).mode & 0o777
-        if (modo & 0o077) {
-          agregar(
+        const mode = fs.statSync(CONFIG_PATH).mode & 0o777
+        if (mode & 0o077) {
+          add(
             'warn',
-            `Permisos de config inseguros: ${modo.toString(8)}`,
-            `Ejecuta: chmod 600 "${RUTA_CONFIG}"`
+            `Insecure config permissions: ${mode.toString(8)}`,
+            `Run: chmod 600 "${CONFIG_PATH}"`
           )
         } else {
-          agregar('ok', 'Permisos de config seguros (600)')
+          add('ok', 'Secure config permissions (600)')
         }
       }
     } catch (err) {
-      agregar(
+      add(
         'error',
-        `Configuración inválida: ${err.message}`,
-        `Revisa o restablece con: agente-whatsapp config edit`
+        `Invalid configuration: ${err.message}`,
+        `Check or reset it with: ${CLI_NAME} config edit`
       )
     }
   }
 
-  let candidatos = []
+  let candidates = []
   try {
-    candidatos = (await detectarProveedores(config)).candidatos
+    candidates = (await detectProviders(config)).candidates
   } catch (err) {
-    agregar('warn', `Detección de IA con errores: ${err.message}`)
+    add('warn', `AI detection error: ${err.message}`)
   }
-  if (candidatos.length) {
-    agregar(
+  if (candidates.length) {
+    add(
       'ok',
-      `IA detectada: ${candidatos[0].nombre} · ${candidatos[0].model}`,
-      candidatos[0].url
+      `AI detected: ${candidates[0].name} · ${candidates[0].model}`,
+      candidates[0].url
     )
   } else {
-    agregar(
+    add(
       'warn',
-      'Ningún servicio de IA detectado',
-      'Arranca Ollama, configura una clave de nube o usa: agente-whatsapp install'
+      'No AI service detected',
+      `Start Ollama, configure a cloud key or run: ${CLI_NAME} install`
     )
   }
 
-  const estado = backend.estado()
-  if (!estado.instalado) {
-    agregar(
+  const status = backend.status()
+  if (!status.installed) {
+    add(
       'warn',
-      'Servicio no instalado',
-      'Ejecuta: agente-whatsapp install'
+      'Service not installed',
+      `Run: ${CLI_NAME} install`
     )
-  } else if (estado.activo) {
-    agregar(
+  } else if (status.active) {
+    add(
       'ok',
-      `Servicio activo (${backend.nombre})`,
-      estado.pid ? `PID ${estado.pid}` : ''
+      `Service active (${backend.name})`,
+      status.pid ? `PID ${status.pid}` : ''
     )
   } else {
-    agregar(
+    add(
       'warn',
-      `Servicio inactivo (${estado.estado || 'inactivo'})`,
-      'Ejecuta: agente-whatsapp on'
+      `Service inactive (${status.state || 'inactive'})`,
+      `Run: ${CLI_NAME} on`
     )
   }
 
-  if (fs.existsSync(RUTA_QR_TXT) || fs.existsSync(RUTA_QR_PNG)) {
-    agregar('warn', 'QR pendiente de escanear', 'Ejecuta: agente-whatsapp qr')
-  } else if (fs.existsSync(path.join(RUTA_AUTH, 'session'))) {
-    agregar('ok', 'Sesión de WhatsApp vinculada')
+  if (fs.existsSync(QR_TXT_PATH) || fs.existsSync(QR_PNG_PATH)) {
+    add('warn', 'QR waiting to be scanned', `Run: ${CLI_NAME} qr`)
+  } else if (fs.existsSync(path.join(AUTH_PATH, 'session'))) {
+    add('ok', 'WhatsApp session linked')
   } else {
-    agregar(
+    add(
       'warn',
-      'WhatsApp sin sesión vinculada',
-      'Enciende el agente y escanea el QR con: agente-whatsapp qr'
+      'WhatsApp session not linked',
+      `Start the agent and scan the QR code with: ${CLI_NAME} qr`
     )
   }
 
   try {
-    fs.mkdirSync(RUTAS.base, { recursive: true })
-    fs.mkdirSync(DIR_LOGS, { recursive: true })
-    const prueba = path.join(RUTAS.base, `.prueba-${process.pid}`)
-    fs.writeFileSync(prueba, 'ok')
-    fs.rmSync(prueba, { force: true })
-    agregar('ok', `Carpeta de datos escribible: ${RUTAS.base}`)
+    fs.mkdirSync(PATHS.base, { recursive: true })
+    fs.mkdirSync(LOGS_DIR, { recursive: true })
+    const probe = path.join(PATHS.base, `.probe-${process.pid}`)
+    fs.writeFileSync(probe, 'ok')
+    fs.rmSync(probe, { force: true })
+    add('ok', `Writable data folder: ${PATHS.base}`)
   } catch (err) {
-    agregar(
+    add(
       'error',
-      `No se puede escribir en ${RUTAS.base}: ${err.message}`
+      `Cannot write to ${PATHS.base}: ${err.message}`
     )
   }
 
-  const launcher = rutaLauncher()
-  const dirLauncher = path.dirname(launcher)
+  const launcher = launcherPath()
+  const launcherDir = path.dirname(launcher)
   if (fs.existsSync(launcher)) {
-    agregar('ok', `Lanzador: ${launcher}`)
-    if (!enPath(dirLauncher)) {
-      agregar(
+    add('ok', `Launcher: ${launcher}`)
+    if (!inPath(launcherDir)) {
+      add(
         'warn',
-        `${dirLauncher} no está en el PATH`,
-        `Añádelo al PATH para usar "agente-whatsapp" directamente.`
+        `${launcherDir} is not in PATH`,
+        `Add it to PATH to run "${CLI_NAME}" directly.`
       )
     }
   } else {
-    agregar('warn', 'Lanzador no instalado', 'Ejecuta: agente-whatsapp install')
+    add('warn', 'Launcher not installed', `Run: ${CLI_NAME} install`)
   }
 
-  if (fs.existsSync(RUTA_LOG)) {
-    agregar('info', `Log: ${RUTA_LOG}`)
+  if (fs.existsSync(LOG_PATH)) {
+    add('info', `Log: ${LOG_PATH}`)
   } else {
-    agregar('info', 'Sin log todavía', RUTA_LOG)
+    add('info', 'No log yet', LOG_PATH)
   }
 
-  const errores = resultados.filter(r => r.nivel === 'error').length
-  const avisos = resultados.filter(r => r.nivel === 'warn').length
+  const errors = results.filter(r => r.level === 'error').length
+  const warnings = results.filter(r => r.level === 'warn').length
 
-  if (opciones.json) {
+  if (options.json) {
     console.log(
       JSON.stringify(
         {
-          ok: errores === 0,
-          errores,
-          avisos,
-          resultados,
-          plataforma: {
+          ok: errors === 0,
+          errors,
+          warnings,
+          results,
+          platform: {
             os: process.platform,
             arch: process.arch,
             node: process.version,
-            gestor: backend.id
+            manager: backend.id
           }
         },
         null,
         2
       )
     )
-    return errores ? 1 : 0
+    return errors ? 1 : 0
   }
 
-  console.log(negrita('🩺 Diagnóstico del Agente de WhatsApp') + '\n')
-  const iconos = {
-    ok: verde('✓'),
-    warn: amarillo('!'),
-    error: rojo('✗'),
-    info: azul('ℹ')
+  console.log(bold('🩺 WhatsApp Agent diagnostics') + '\n')
+  const icons = {
+    ok: green('✓'),
+    warn: yellow('!'),
+    error: red('✗'),
+    info: blue('ℹ')
   }
-  for (const r of resultados) {
-    console.log(`${iconos[r.nivel]} ${r.titulo}`)
-    if (r.detalle) console.log(`   ${gris(r.detalle)}`)
+  for (const r of results) {
+    console.log(`${icons[r.level]} ${r.title}`)
+    if (r.detail) console.log(`   ${gray(r.detail)}`)
   }
   console.log('')
-  if (errores) {
-    console.log(rojo(`❌ ${errores} error(es), ${avisos} aviso(s).`))
-  } else if (avisos) {
-    console.log(amarillo(`⚠️ Sin errores críticos, ${avisos} aviso(s).`))
+  if (errors) {
+    console.log(red(`❌ ${errors} error(s), ${warnings} warning(s).`))
+  } else if (warnings) {
+    console.log(yellow(`⚠️ No critical errors, ${warnings} warning(s).`))
   } else {
-    console.log(verde('✅ Todo en orden.'))
+    console.log(green('✅ Everything looks good.'))
   }
-  return errores ? 1 : 0
+  return errors ? 1 : 0
 }
 
 // ---------------------------------------------------------------------------
 // completions
 // ---------------------------------------------------------------------------
 
-function cmdCompletions(resto) {
-  const shell = (resto[0] || '').toLowerCase()
-  const comandos = [
+function cmdCompletions(rest) {
+  const shell = (rest[0] || '').toLowerCase()
+  const commands = [
     'install',
     'uninstall',
     'on',
@@ -2178,16 +2204,17 @@ function cmdCompletions(resto) {
     'tasks',
     'autostart',
     'doctor',
+    'man',
     'completions',
     'version',
     'help'
   ]
-  const lista = comandos.join(' ')
+  const list = commands.join(' ')
   if (shell === 'bash') {
-    console.log(`_agente_whatsapp_completions() {
+    console.log(`_whatsapp_agent_completions() {
   local cur="\${COMP_WORDS[COMP_CWORD]}"
   if [ "\$COMP_CWORD" -eq 1 ]; then
-    COMPREPLY=( \$(compgen -W "${lista}" -- "\$cur") )
+    COMPREPLY=( \$(compgen -W "${list}" -- "\$cur") )
     return 0
   fi
   case "\${COMP_WORDS[1]}" in
@@ -2198,47 +2225,47 @@ function cmdCompletions(resto) {
     completions) COMPREPLY=( \$(compgen -W "bash zsh fish powershell" -- "\$cur") ) ;;
   esac
 }
-complete -F _agente_whatsapp_completions agente-whatsapp`)
+complete -F _whatsapp_agent_completions ${CLI_NAME}`)
     return 0
   }
   if (shell === 'zsh') {
-    console.log(`#compdef agente-whatsapp
-_agente_whatsapp() {
-  local -a comandos
-  comandos=(${comandos.map(c => `'${c}'`).join(' ')})
+    console.log(`#compdef ${CLI_NAME}
+_whatsapp_agent() {
+  local -a commands
+  commands=(${commands.map(c => `'${c}'`).join(' ')})
   if (( CURRENT == 2 )); then
-    _describe 'comando' comandos
+    _describe 'command' commands
   else
     case "\${words[2]}" in
-      ai) _values 'acción' auto set list test ;;
-      config) _values 'acción' show path get set unset reset edit ;;
-      tasks) _values 'acción' list remove clear ;;
-      autostart) _values 'acción' status on off ;;
+      ai) _values 'action' auto set list test ;;
+      config) _values 'action' show path get set unset reset edit ;;
+      tasks) _values 'action' list remove clear ;;
+      autostart) _values 'action' status on off ;;
       completions) _values 'shell' bash zsh fish powershell ;;
     esac
   fi
 }
-compdef _agente_whatsapp agente-whatsapp`)
+compdef _whatsapp_agent ${CLI_NAME}`)
     return 0
   }
   if (shell === 'fish') {
-    const lineas = comandos.map(
-      c => `complete -c agente-whatsapp -n "__fish_use_subcommand" -a "${c}"`
+    const lines = commands.map(
+      c => `complete -c ${CLI_NAME} -n "__fish_use_subcommand" -a "${c}"`
     )
-    console.log(lineas.join('\n'))
+    console.log(lines.join('\n'))
     return 0
   }
   if (shell === 'powershell' || shell === 'pwsh') {
-    console.log(`Register-ArgumentCompleter -Native -CommandName agente-whatsapp -ScriptBlock {
+    console.log(`Register-ArgumentCompleter -Native -CommandName ${CLI_NAME} -ScriptBlock {
   param($wordToComplete, $commandAst, $cursorPosition)
-  @(${comandos.map(c => `'${c}'`).join(', ')}) |
+  @(${commands.map(c => `'${c}'`).join(', ')}) |
     Where-Object { $_ -like "$wordToComplete*" } |
     ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }
 }`)
     return 0
   }
-  console.log(rojo(`❌ Shell no soportado: ${shell || '(vacío)'}`))
-  console.log(gris('Usa: agente-whatsapp completions bash|zsh|fish|powershell'))
+  console.log(red(`❌ Unsupported shell: ${shell || '(empty)'}`))
+  console.log(gray(`Use: ${CLI_NAME} completions bash|zsh|fish|powershell`))
   return 1
 }
 
@@ -2246,150 +2273,154 @@ compdef _agente_whatsapp agente-whatsapp`)
 // uninstall
 // ---------------------------------------------------------------------------
 
-async function cmdUninstall(opciones) {
-  const yes = Boolean(opciones.yes)
-  const purge = Boolean(opciones.purge)
-  const interactivo = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+async function cmdUninstall(options) {
+  const yes = Boolean(options.yes)
+  const purge = Boolean(options.purge)
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 
   if (!yes) {
-    if (!interactivo) {
-      console.log(rojo('❌ En modo no interactivo usa --yes para desinstalar.'))
+    if (!interactive) {
+      console.log(red('❌ In non-interactive mode use --yes to uninstall.'))
       return 1
     }
-    const pregunta = purge
-      ? '¿Desinstalar el servicio y BORRAR configuración, sesión de WhatsApp, tareas y logs? [s/N] '
-      : '¿Desinstalar el servicio y el lanzador del agente? [s/N] '
-    const resp = await preguntar(pregunta)
-    if (!/^s|^y/i.test(resp)) {
-      console.log('Cancelado.')
+    const question = purge
+      ? 'Uninstall the service and DELETE configuration, WhatsApp session, tasks and logs? [y/N] '
+      : 'Uninstall the agent service and launcher? [y/N] '
+    const answer = await ask(question)
+    if (!/^y/i.test(answer)) {
+      console.log('Cancelled.')
       return 0
     }
   }
 
-  const backend = obtenerBackend()
-  const estabaInstalado = backend.estado().instalado
-  backend.desinstalar()
-  limpiarSocketArchivo()
-  if (estabaInstalado) {
+  const backend = getBackend()
+  const wasInstalled = backend.status().installed
+  backend.uninstall()
+  cleanSocketFile()
+  if (wasInstalled) {
     console.log(
-      verde('✓') + ` Servicio detenido y eliminado (${backend.nombre}).`
+      green('✓') + ` Service stopped and removed (${backend.name}).`
     )
   } else {
-    console.log(gris('El servicio no estaba instalado.'))
+    console.log(gray('The service was not installed.'))
   }
 
-  if (eliminarLauncher()) {
-    console.log(verde('✓') + ` Lanzador eliminado (${rutaLauncher()}).`)
+  if (removeLauncher()) {
+    console.log(green('✓') + ` Launcher removed (${launcherPath()}).`)
+  }
+  if (removeManPage()) {
+    console.log(green('✓') + ` Man page removed (${installedManPage()}).`)
   }
 
   if (purge) {
-    const rutas = [
-      RUTA_CONFIG,
-      RUTA_AUTH,
-      RUTAS.cache,
-      RUTA_TAREAS,
-      RUTA_QR_TXT,
-      RUTA_QR_PNG,
-      RUTA_LOG,
-      RUTA_PID
+    const paths = [
+      CONFIG_PATH,
+      AUTH_PATH,
+      PATHS.cache,
+      TASKS_PATH,
+      QR_TXT_PATH,
+      QR_PNG_PATH,
+      LOG_PATH,
+      PID_PATH
     ]
-    const dirProyectoAbs = path.resolve(DIR_PROYECTO)
+    const projectAbs = path.resolve(PROJECT_DIR)
     const homeAbs = path.resolve(os.homedir())
-    if (path.resolve(RUTAS.base) !== dirProyectoAbs) rutas.push(RUTAS.base)
+    if (path.resolve(PATHS.base) !== projectAbs) paths.push(PATHS.base)
     if (
-      path.resolve(DIR_CONFIG) !== dirProyectoAbs &&
-      path.resolve(DIR_CONFIG) !== homeAbs &&
-      path.parse(path.resolve(DIR_CONFIG)).root !== path.resolve(DIR_CONFIG)
+      path.resolve(CONFIG_DIR) !== projectAbs &&
+      path.resolve(CONFIG_DIR) !== homeAbs &&
+      path.parse(path.resolve(CONFIG_DIR)).root !== path.resolve(CONFIG_DIR)
     ) {
-      rutas.push(DIR_CONFIG)
+      paths.push(CONFIG_DIR)
     }
-    for (const ruta of [...new Set(rutas.map(r => path.resolve(r)))]) {
+    for (const file of [...new Set(paths.map(r => path.resolve(r)))]) {
       if (
-        ruta === dirProyectoAbs ||
-        ruta === homeAbs ||
-        ruta === path.parse(ruta).root
+        file === projectAbs ||
+        file === homeAbs ||
+        file === path.parse(file).root
       ) {
         continue
       }
       try {
-        if (fs.existsSync(ruta)) fs.rmSync(ruta, { recursive: true, force: true })
+        if (fs.existsSync(file)) fs.rmSync(file, { recursive: true, force: true })
       } catch (err) {
-        console.log(amarillo(`⚠️ No pude borrar ${ruta}: ${err.message}`))
+        console.log(yellow(`⚠️ Could not delete ${file}: ${err.message}`))
       }
     }
-    // Restos de logs/backups de sesión dentro del proyecto.
-    for (const ruta of [DIR_LOGS, `${RUTA_AUTH}.bak-`]) {
+    // Logs and old session backups inside the project folder.
+    for (const file of [LOGS_DIR, `${AUTH_PATH}.bak-`]) {
       try {
-        if (ruta.endsWith('bak-')) {
-          const dir = path.dirname(RUTA_AUTH)
-          const prefijo = path.basename(RUTA_AUTH) + '.bak-'
+        if (file.endsWith('bak-')) {
+          const dir = path.dirname(AUTH_PATH)
+          const prefix = path.basename(AUTH_PATH) + '.bak-'
           if (fs.existsSync(dir)) {
-            for (const nombre of fs.readdirSync(dir)) {
-              if (nombre.startsWith(prefijo)) {
-                fs.rmSync(path.join(dir, nombre), { recursive: true, force: true })
+            for (const name of fs.readdirSync(dir)) {
+              if (name.startsWith(prefix)) {
+                fs.rmSync(path.join(dir, name), { recursive: true, force: true })
               }
             }
           }
           continue
         }
-        if (path.resolve(ruta) === path.join(dirProyectoAbs, 'logs')) {
-          fs.rmSync(ruta, { recursive: true, force: true })
-        } else if (fs.existsSync(ruta)) {
-          fs.rmSync(ruta, { recursive: true, force: true })
+        if (path.resolve(file) === path.join(projectAbs, 'logs')) {
+          fs.rmSync(file, { recursive: true, force: true })
+        } else if (fs.existsSync(file)) {
+          fs.rmSync(file, { recursive: true, force: true })
         }
       } catch {
-        // Sin permiso o ya no existe.
+        // No permission or already gone.
       }
     }
     console.log(
-      verde('✓') +
-        ' Datos borrados (configuración, sesión de WhatsApp, tareas, QR y logs).'
+      green('✓') +
+        ' Data deleted (configuration, WhatsApp session, tasks, QR and logs).'
     )
   } else {
     console.log(
-      gris(
-        'Datos conservados (configuración, sesión, tareas, logs). Usa --purge para borrarlos.'
+      gray(
+        'Data kept (configuration, session, tasks, logs). Use --purge to delete it.'
       )
     )
   }
 
   console.log('')
   console.log(
-    gris(
-      `La carpeta del proyecto sigue en ${DIR_PROYECTO}; bórrala manualmente si ya no la quieres.`
+    gray(
+      `The project folder is still at ${PROJECT_DIR}; remove it manually if you no longer want it.`
     )
   )
   return 0
 }
 
 // ---------------------------------------------------------------------------
-// Ayuda
+// Help
 // ---------------------------------------------------------------------------
 
-function mostrarAyuda(tema) {
-  const t = String(tema || '').toLowerCase()
-  if (t === 'install' || t === 'instalar') {
-    console.log(negrita('agente-whatsapp install') + gris(' — instalar o actualizar todo'))
+function showHelp(topic) {
+  const t = String(topic || '').trim().toLowerCase()
+
+  if (t === 'install') {
+    console.log(bold(`${CLI_NAME} install`) + gray(' — install or update everything'))
     console.log('')
-    console.log(`Uso: agente-whatsapp install [opciones]`)
+    console.log(`Usage: ${CLI_NAME} install [options]`)
     console.log('')
-    console.log('Opciones:')
-    console.log('  --provider <id>   auto | ollama | openai | anthropic | gemini | openrouter |')
-    console.log('                    groq | deepseek | mistral | together | xai | cerebras |')
-    console.log('                    fireworks | deepinfra | lmstudio | llamacpp | vllm | jan |')
-    console.log('                    localai | custom | openai-compatible')
-    console.log('  --model <nombre>  Modelo a usar')
-    console.log('  --url <url>       Endpoint personalizado (Ollama u OpenAI-compatible)')
-    console.log('  --api-key <clave> Clave API (o usa OPENAI_API_KEY, GROQ_API_KEY, etc.)')
-    console.log('  --browser <ruta>  Navegador para WhatsApp Web')
-    console.log('  --no-start        Configurar sin arrancar el servicio')
-    console.log('  --no-autostart    No registrar el autoarranque del sistema')
-    console.log('  --force           Reinstalar dependencias de Node')
-    console.log('  -y, --yes         No preguntar (modo desatendido)')
+    console.log('Options:')
+    console.log(`  --provider <id>   auto | ollama | openai | anthropic | gemini | openrouter |`)
+    console.log(`                    groq | deepseek | mistral | together | xai | cerebras |`)
+    console.log(`                    fireworks | deepinfra | lmstudio | llamacpp | vllm | jan |`)
+    console.log(`                    localai | custom | openai-compatible`)
+    console.log('  --model <name>    Model to use')
+    console.log('  --url <url>       Custom endpoint (Ollama or OpenAI-compatible)')
+    console.log('  --api-key <key>   API key (or use OPENAI_API_KEY, GROQ_API_KEY, etc.)')
+    console.log('  --browser <path>  Browser for WhatsApp Web')
+    console.log('  --no-start        Configure without starting the service')
+    console.log('  --no-autostart    Do not register system auto-start')
+    console.log('  --force           Reinstall Node dependencies')
+    console.log('  -y, --yes         Do not ask (unattended mode)')
     console.log('')
-    console.log('Variables de entorno para proveedores en la nube:')
+    console.log('Cloud provider environment variables:')
     console.log(
-      gris(
+      gray(
         '  OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY/GOOGLE_API_KEY,\n' +
           '  OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, MISTRAL_API_KEY,\n' +
           '  TOGETHER_API_KEY, XAI_API_KEY, CEREBRAS_API_KEY, FIREWORKS_API_KEY,\n' +
@@ -2397,98 +2428,266 @@ function mostrarAyuda(tema) {
       )
     )
     console.log('')
-    console.log('Servidores locales detectados automáticamente:')
+    console.log('Automatically detected local servers:')
     console.log(
-      gris(
+      gray(
         '  Ollama (11434/11435), LM Studio (1234), llama.cpp/LocalAI (8080), vLLM (8000), Jan (1337)'
       )
     )
-    return
+    return 0
   }
-  if (t === 'ai' || t === 'ia') {
-    console.log(negrita('agente-whatsapp ai') + gris(' — proveedores de IA'))
+
+  if (t === 'uninstall') {
+    console.log(bold(`${CLI_NAME} uninstall`) + gray(' — remove the service and launcher'))
     console.log('')
-    console.log('  agente-whatsapp ai                  Lista proveedores detectados')
-    console.log('  agente-whatsapp ai auto             Vuelve al modo automático')
-    console.log('  agente-whatsapp ai set <id> [opts]  Fija un proveedor')
-    console.log('      --model <modelo> --url <url> --api-key <clave>')
-    console.log('  agente-whatsapp ai test [texto]     Prueba el proveedor actual')
+    console.log(`Usage: ${CLI_NAME} uninstall [options]`)
+    console.log('')
+    console.log('  --yes      Do not ask for confirmation')
+    console.log('  --purge    Also delete configuration, WhatsApp session, tasks, QR and logs')
+    return 0
+  }
+
+  if (t === 'on' || t === 'start') {
+    console.log(bold(`${CLI_NAME} on`) + gray(' — start the agent service'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} on`)
+    console.log('')
+    console.log('Starts the installed service. It reports an error if the agent is not installed.')
+    return 0
+  }
+
+  if (t === 'off' || t === 'stop') {
+    console.log(bold(`${CLI_NAME} off`) + gray(' — stop the agent service'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} off`)
+    console.log('')
+    console.log('Stops the service and removes the terminal socket file.')
+    return 0
+  }
+
+  if (t === 'restart') {
+    console.log(bold(`${CLI_NAME} restart`) + gray(' — restart the agent service'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} restart`)
+    console.log('')
+    console.log('Restarts the installed service using the current configuration.')
+    return 0
+  }
+
+  if (t === 'status') {
+    console.log(bold(`${CLI_NAME} status`) + gray(' — show service, AI, WhatsApp and tasks'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} status [--json]`)
+    console.log('')
+    console.log('Options:')
+    console.log('  --json     Machine-readable output')
+    console.log('')
+    console.log('Exit codes: 0 when the service is active, 3 when inactive or not installed.')
+    return 0
+  }
+
+  if (t === 'logs') {
+    console.log(bold(`${CLI_NAME} logs`) + gray(' — show agent logs'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} logs [options]`)
+    console.log('')
+    console.log('Options:')
+    console.log('  -f, --follow       Follow the log live')
+    console.log('  -n, --lines <n>    Number of lines to show (default: 80)')
+    console.log('  --clear            Empty the log file')
+    return 0
+  }
+
+  if (t === 'qr') {
+    console.log(bold(`${CLI_NAME} qr`) + gray(' — show the pending WhatsApp QR code'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} qr`)
+    console.log('')
+    console.log('Prints the QR code in the terminal and shows the PNG path when available.')
+    return 0
+  }
+
+  if (t === 'reset') {
+    console.log(bold(`${CLI_NAME} reset`) + gray(' — unlink WhatsApp and request a new QR'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} reset [--yes]`)
+    console.log('')
+    console.log('Stops the agent, moves the current session aside and starts a fresh one.')
+    console.log('Options:')
+    console.log('  --yes      Do not ask for confirmation')
+    return 0
+  }
+
+  if (t === 'terminal') {
+    console.log(bold(`${CLI_NAME} terminal`) + gray(' — chat with the agent in the terminal'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} terminal`)
+    console.log('')
+    console.log('Connects to the running agent over the local socket.')
+    console.log('Commands inside the chat: /help, /tasks, /notice <text>, /ai, /quit')
+    return 0
+  }
+
+  if (t === 'ai') {
+    console.log(bold(`${CLI_NAME} ai`) + gray(' — AI providers'))
+    console.log('')
+    console.log(`  ${CLI_NAME} ai                  List detected providers`)
+    console.log(`  ${CLI_NAME} ai auto             Return to automatic mode`)
+    console.log(`  ${CLI_NAME} ai set <id> [opts]  Pin a provider`)
+    console.log('      --model <model> --url <url> --api-key <key>')
+    console.log(`  ${CLI_NAME} ai test [text]      Test the current provider`)
+    console.log('')
+    console.log('Providers: ' + [...knownProviders()].join(', '))
+    return 0
+  }
+
+  if (t === 'config') {
+    console.log(bold(`${CLI_NAME} config`) + gray(' — configuration'))
+    console.log('')
+    console.log(`  ${CLI_NAME} config [show] [--raw]      Show the configuration`)
+    console.log(`  ${CLI_NAME} config path              Configuration file path`)
+    console.log(`  ${CLI_NAME} config get <key>         Read a value (e.g. provider)`)
+    console.log(`  ${CLI_NAME} config set <key> <value>`)
+    console.log(`  ${CLI_NAME} config unset <key>`)
+    console.log(`  ${CLI_NAME} config reset [--yes]`)
+    console.log(`  ${CLI_NAME} config edit              Open the file in your editor`)
     console.log('')
     console.log(
-      'Proveedores: ' + [...proveedoresConocidos()].join(', ')
-    )
-    return
-  }
-  if (t === 'config' || t === 'configuracion' || t === 'configuración') {
-    console.log(negrita('agente-whatsapp config') + gris(' — configuración'))
-    console.log('')
-    console.log('  agente-whatsapp config [show] [--raw]   Muestra la configuración')
-    console.log('  agente-whatsapp config path             Ruta del archivo')
-    console.log('  agente-whatsapp config get <clave>      Lee un valor (ej: provider)')
-    console.log('  agente-whatsapp config set <clave> <valor>')
-    console.log('  agente-whatsapp config unset <clave>')
-    console.log('  agente-whatsapp config reset [--yes]')
-    console.log('  agente-whatsapp config edit             Abre el archivo en el editor')
-    console.log('')
-    console.log(
-      gris(
-        'Claves: provider, model, url, apiKey, browserPath, fallback, timeoutMs,\n' +
+      gray(
+        'Keys: provider, model, url, apiKey, browserPath, fallback, timeoutMs,\n' +
           'providers.<id>.model, providers.<id>.url, providers.<id>.apiKey'
       )
     )
-    return
-  }
-  if (t === 'doctor' || t === 'diagnostico' || t === 'diagnóstico') {
-    console.log(negrita('agente-whatsapp doctor') + gris(' — diagnóstico completo'))
-    console.log('')
-    console.log('Comprueba Node, plataforma, gestor de servicio, dependencias,')
-    console.log('navegador, configuración, IA detectada, servicio, WhatsApp y permisos.')
-    console.log('Opciones: --json')
-    return
+    return 0
   }
 
-  console.log(`${negrita('agente-whatsapp')} ${gris('v' + versionPaquete())}`)
+  if (t === 'tasks') {
+    console.log(bold(`${CLI_NAME} tasks`) + gray(' — saved agent tasks'))
+    console.log('')
+    console.log(`  ${CLI_NAME} tasks [list]          List active tasks`)
+    console.log(`  ${CLI_NAME} tasks remove <id>     Remove a task by id`)
+    console.log(`  ${CLI_NAME} tasks clear [--yes]   Delete all tasks`)
+    console.log('')
+    console.log(
+      gray(
+        'Task types: watch_chat (notify on every message), notify_person (notify when a person writes),\n' +
+          'auto_reply (reply automatically in a chat).'
+      )
+    )
+    return 0
+  }
+
+  if (t === 'autostart') {
+    console.log(bold(`${CLI_NAME} autostart`) + gray(' — manage start at login'))
+    console.log('')
+    console.log(`  ${CLI_NAME} autostart [status]   Show auto-start status`)
+    console.log(`  ${CLI_NAME} autostart on        Enable auto-start`)
+    console.log(`  ${CLI_NAME} autostart off       Disable auto-start`)
+    return 0
+  }
+
+  if (t === 'doctor') {
+    console.log(bold(`${CLI_NAME} doctor`) + gray(' — full diagnostics'))
+    console.log('')
+    console.log('Checks Node, platform, service manager, dependencies, browser,')
+    console.log('configuration, detected AI, service, WhatsApp and permissions.')
+    console.log('')
+    console.log('Options: --json')
+    return 0
+  }
+
+  if (t === 'man') {
+    console.log(bold(`${CLI_NAME} man`) + gray(' — open the manual page'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} man [--path]`)
+    console.log('')
+    console.log('Opens the installed man page (man/whatsapp-agent.1) with man(1).')
+    console.log('Options:')
+    console.log('  --path     Print the man page source path instead')
+    return 0
+  }
+
+  if (t === 'completions') {
+    console.log(bold(`${CLI_NAME} completions`) + gray(' — shell completion scripts'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} completions <shell>`)
+    console.log('')
+    console.log('Shells: bash, zsh, fish, powershell')
+    console.log('')
+    console.log('Examples:')
+    console.log(`  ${CLI_NAME} completions bash >> ~/.bashrc`)
+    console.log(`  ${CLI_NAME} completions zsh > ~/.zfunc/_whatsapp-agent`)
+    console.log(`  ${CLI_NAME} completions fish > ~/.config/fish/completions/${CLI_NAME}.fish`)
+    return 0
+  }
+
+  if (t === 'version') {
+    console.log(bold(`${CLI_NAME} version`) + gray(' — show the installed version'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} version (also: -v, --version)`)
+    return 0
+  }
+
+  if (t === 'help') {
+    console.log(bold(`${CLI_NAME} help`) + gray(' — show help'))
+    console.log('')
+    console.log(`Usage: ${CLI_NAME} help [command]`)
+    console.log(`       ${CLI_NAME} <command> -h | --help`)
+    console.log('')
+    console.log('Every command has its own help page.')
+    return 0
+  }
+
+  console.log(`${bold(CLI_NAME)} ${gray('v' + packageVersion())}`)
   console.log('')
-  console.log('Uso: agente-whatsapp <comando> [opciones]')
+  console.log(`Usage: ${CLI_NAME} <command> [options]`)
   console.log('')
-  console.log(negrita('Servicio:'))
-  console.log('  install       Instala/actualiza todo (dependencias, IA, navegador, servicio, lanzador)')
-  console.log('  uninstall     Quita el servicio y el lanzador (--purge borra datos, --yes sin preguntar)')
-  console.log('  on / off      Enciende / apaga el agente')
-  console.log('  restart       Reinicia el agente')
-  console.log('  status        Estado del servicio, IA detectada, sesión y tareas (--json)')
-  console.log('  autostart     Autoarranque con el sistema: status | on | off')
-  console.log('  logs          Muestra los últimos logs (-f seguir, -n <líneas>, --clear vaciar)')
-  console.log('  qr            Muestra el QR de WhatsApp si falta vincular')
-  console.log('  reset         Desvincula WhatsApp y pide un QR nuevo (--yes)')
-  console.log('  terminal      Abre el chat del agente en la terminal')
+  console.log(bold('Service:'))
+  console.log('  install       Install/update everything (dependencies, AI, browser, service, launcher, man page)')
+  console.log('  uninstall     Remove the service and launcher (--purge deletes data, --yes skips prompts)')
+  console.log('  on / off      Start / stop the agent')
+  console.log('  restart       Restart the agent')
+  console.log('  status        Service, detected AI, session and tasks status (--json)')
+  console.log('  autostart     Start at login: status | on | off')
+  console.log('  logs          Show recent logs (-f follow, -n <lines>, --clear empty)')
+  console.log('  qr            Show the WhatsApp QR code if linking is pending')
+  console.log('  reset         Unlink WhatsApp and request a new QR code (--yes)')
+  console.log('  terminal      Open the agent chat in the terminal')
   console.log('')
-  console.log(negrita('IA y datos:'))
-  console.log('  ai            Lista servicios de IA detectados')
-  console.log('  ai auto       Detecta automáticamente el mejor proveedor')
-  console.log('  ai set <id>   Fija un proveedor (ollama, openai, anthropic, gemini, groq, ...)')
-  console.log('  ai test       Prueba la conexión con el proveedor actual')
-  console.log('  config        Ver/editar configuración de forma guiada')
-  console.log('  tasks         Lista, elimina o limpia las tareas guardadas')
+  console.log(bold('AI and data:'))
+  console.log('  ai            List detected AI services')
+  console.log('  ai auto       Detect the best provider automatically')
+  console.log('  ai set <id>   Pin a provider (ollama, openai, anthropic, gemini, groq, ...)')
+  console.log('  ai test       Test the connection to the current provider')
+  console.log('  config        View/edit configuration')
+  console.log('  tasks         List, remove or clear saved tasks')
   console.log('')
-  console.log(negrita('Diagnóstico y utilidades:'))
-  console.log('  doctor        Diagnóstico completo del entorno (--json)')
-  console.log('  completions   Genera autocompletado para bash, zsh, fish o powershell')
-  console.log('  version       Muestra la versión')
-  console.log('  help          Muestra esta ayuda (o: help install|ai|config|doctor)')
+  console.log(bold('Diagnostics and utilities:'))
+  console.log('  doctor        Full environment diagnostics (--json)')
+  console.log('  man           Open the manual page')
+  console.log('  completions   Generate shell completions for bash, zsh, fish or powershell')
+  console.log('  version       Show the version')
+  console.log('  help          Show this help (or: help install|ai|config|doctor|...)')
   console.log('')
-  console.log(negrita('Plataformas:'))
+  console.log(bold('Per-command help:'))
+  console.log(gray(`  ${CLI_NAME} <command> -h    or    ${CLI_NAME} help <command>`))
+  console.log('')
+  console.log(bold('Platforms:'))
   console.log(
-    gris(
-      '  Linux: systemd de usuario (respaldo: proceso desacoplado)\n' +
+    gray(
+      '  Linux: user systemd service (fallback: detached background process)\n' +
         '  macOS: launchd (LaunchAgent)\n' +
-        '  Windows: proceso en segundo plano + autoarranque en Inicio'
+        '  Windows: background process + Startup folder auto-start'
     )
   )
   console.log('')
   console.log(
-    gris('Variables: AGENTE_CONFIG, AGENTE_DATA_DIR, AGENTE_GESTOR_SERVICIO, NO_COLOR')
+    gray(
+      'Environment: WA_AGENT_CONFIG, WA_AGENT_CONFIG_DIR, WA_AGENT_DATA_DIR,\n' +
+        'WA_AGENT_SOCKET, WA_AGENT_SERVICE_MANAGER, NO_COLOR'
+    )
   )
+  return 0
 }
 
 // ---------------------------------------------------------------------------
@@ -2498,91 +2697,81 @@ function mostrarAyuda(tema) {
 async function main() {
   const argv = process.argv.slice(2)
   if (argv.includes('--no-color')) process.env.NO_COLOR = '1'
-  const { comando, resto, opciones } = normalizarArgumentos(argv)
+  const { command, rest, options } = normalizeArgs(argv)
 
   if (
-    opciones.version ||
-    comando === 'version' ||
-    comando === '--version' ||
-    comando === '-v'
+    options.version ||
+    command === 'version' ||
+    command === '--version' ||
+    command === '-v'
   ) {
-    console.log(`agente-whatsapp ${versionPaquete()}`)
+    console.log(`${CLI_NAME} ${packageVersion()}`)
     return 0
   }
 
   if (
-    opciones.help ||
-    comando === 'help' ||
-    comando === 'ayuda' ||
-    comando === '--help' ||
-    comando === '-h'
+    options.help ||
+    command === 'help' ||
+    command === '--help' ||
+    command === '-h'
   ) {
-    mostrarAyuda(comando === 'help' || comando === 'ayuda' ? resto[0] : '')
-    return 0
+    const topic =
+      command === 'help'
+        ? options.help
+          ? 'help'
+          : rest[0] || ''
+        : command || ''
+    return showHelp(topic)
   }
 
-  if (!comando) {
-    mostrarAyuda('')
-    return 0
+  if (!command) {
+    return showHelp('')
   }
 
-  switch (comando) {
+  switch (command) {
     case 'install':
-    case 'instalar':
-      return cmdInstall(opciones)
+      return cmdInstall(options)
     case 'uninstall':
-    case 'desinstalar':
-      return cmdUninstall(opciones)
+      return cmdUninstall(options)
     case 'on':
     case 'start':
-    case 'encender':
       return cmdOn()
     case 'off':
     case 'stop':
-    case 'apagar':
       return cmdOff()
     case 'restart':
-    case 'reiniciar':
       return cmdRestart()
     case 'status':
-    case 'estado':
-      return cmdStatus(opciones)
+      return cmdStatus(options)
     case 'logs':
     case 'log':
-    case 'registro':
-      return cmdLogs(opciones)
+      return cmdLogs(options)
     case 'qr':
       return cmdQr()
     case 'reset':
-    case 'reiniciar-sesion':
-      return cmdReset(opciones)
+      return cmdReset(options)
     case 'terminal':
-    case 'chat':
       return cmdTerminal()
     case 'ai':
-    case 'ia':
-      return cmdAi(resto, opciones)
+      return cmdAi(rest, options)
     case 'config':
-    case 'configuracion':
-    case 'configuración':
-      return cmdConfig(resto, opciones)
+      return cmdConfig(rest, options)
     case 'tasks':
-    case 'tareas':
-      return cmdTasks(resto, opciones)
+      return cmdTasks(rest, options)
     case 'autostart':
-    case 'autoarranque':
-      return cmdAutostart(resto)
+      return cmdAutostart(rest)
     case 'doctor':
-    case 'diagnostico':
-    case 'diagnóstico':
-      return cmdDoctor(opciones)
+      return cmdDoctor(options)
+    case 'man':
+      return cmdMan(options)
     case 'completions':
     case 'completion':
-    case 'completar':
-      return cmdCompletions(resto)
+      return cmdCompletions(rest)
+    case 'help':
+      return showHelp(rest[0] || '')
     default:
-      console.log(rojo(`❌ Comando desconocido: ${comando}`))
-      console.log(gris('Ejecuta "agente-whatsapp --help" para ver los comandos.'))
+      console.log(red(`❌ Unknown command: ${command}`))
+      console.log(gray(`Run "${CLI_NAME} --help" to see the commands.`))
       return 1
   }
 }
@@ -2592,10 +2781,10 @@ process.stdout.on('error', err => {
 })
 
 main()
-  .then(codigo => {
-    process.exitCode = typeof codigo === 'number' ? codigo : 0
+  .then(code => {
+    process.exitCode = typeof code === 'number' ? code : 0
   })
   .catch(err => {
-    console.error(rojo('❌ Error: ') + (err && err.message ? err.message : String(err)))
+    console.error(red('❌ Error: ') + (err && err.message ? err.message : String(err)))
     process.exitCode = 1
   })

@@ -1,0 +1,255 @@
+.TH WHATSAPP-AGENT 1 "December 2026" "whatsapp-agent 2.0.0" "User Commands"
+.SH NAME
+whatsapp-agent \- personal WhatsApp AI agent with automatic provider detection
+.SH SYNOPSIS
+.B whatsapp-agent
+.I command
+.RI [ options ]
+.br
+.B whatsapp-agent
+.I command
+.RB -h | --help
+.SH DESCRIPTION
+.B whatsapp-agent
+connects to WhatsApp Web, listens to your own "Message yourself" chat and
+answers using an AI provider (Ollama, a local OpenAI-compatible server or a
+cloud API). It can also chat from the terminal and run persistent tasks:
+watch a chat, notify you when a person writes, or send an automatic reply.
+.PP
+Every command accepts
+.B -h
+or
+.B --help
+to show command-specific help, and
+.B whatsapp-agent help \fIcommand\fR
+does the same.
+.SH COMMANDS
+.SS Service
+.TP
+.B install \fR[\fIoptions\fR]
+Install or update everything: browser check, Node dependencies, AI provider
+detection, configuration, platform service, terminal launcher, man page and
+optional startup. Options:
+.BR --provider " " \fIid\fR,
+.BR --model " " \fIname\fR,
+.BR --url " " \fIurl\fR,
+.BR --api-key " " \fIkey\fR,
+.BR --browser " " \fIpath\fR,
+.BR --no-start ,
+.BR --no-autostart ,
+.BR --force ,
+.BR -y ", " --yes .
+.TP
+.B uninstall \fR[\fB--yes\fR] [\fB--purge\fR]
+Stop and remove the service, launcher and man page.
+.B --purge
+also deletes configuration, WhatsApp session, tasks, QR codes and logs.
+.TP
+.B on\fR, \fBoff\fR, \fBrestart\fR
+Start, stop or restart the agent using the platform service manager.
+.TP
+.B status \fR[\fB--json\fR]
+Show service state, detected AI provider, WhatsApp session state, tasks and
+the log path. Exits 0 when the service is active, 3 when inactive or not
+installed.
+.TP
+.B autostart \fR[\fBstatus\fR|\fBon\fR|\fBoff\fR]
+Show, enable or disable start at login (systemd user, launchd, Windows
+Startup folder or XDG autostart).
+.TP
+.B logs \fR[\fB-f\fR|\fB--follow\fR] [\fB-n\fR \fIl\fR|\fB--lines\fR \fIn\fR] [\fB--clear\fR]
+Show recent log lines, follow the log live, or empty it.
+.TP
+.B qr
+Show the pending WhatsApp QR code in the terminal and its PNG path.
+.TP
+.B reset \fR[\fB--yes\fR]
+Stop the agent, move the current WhatsApp session aside as a backup and
+start with a fresh session so a new QR code is generated.
+.TP
+.B terminal
+Open the terminal chat client connected to the running agent through its
+local socket (named pipe on Windows). Inside the chat:
+.BR /help ,
+.BR /tasks ,
+.BR /ai ,
+.BR /notice " " \fItext\fR,
+.BR /quit .
+.SS AI and data
+.TP
+.B ai \fR[\fBlist\fR|\fBdetect\fR]
+List the configured mode and all AI providers detected right now.
+.TP
+.B ai auto
+Return to automatic provider selection.
+.TP
+.B ai set \fIprovider\fR [\fB--model\fR \fImodel\fR] [\fB--url\fR \fIurl\fR] [\fB--api-key\fR \fIkey\fR]
+Pin a provider. Provider-specific settings are stored under
+.IR providers.<id> .
+.TP
+.B ai test \fR[\fItext\fR]
+Send a real prompt to the current provider and print its response.
+.TP
+.B config \fR[\fBshow\fR [\fB--raw\fR]|\fBpath\fR|\fBget\fR \fIkey\fR|\fBset\fR \fIkey\fR \fIvalue\fR|\fBunset\fR \fIkey\fR|\fBreset\fR [\fB--yes\fR]|\fBedit\fR]
+View or edit the JSON configuration. Secret values are masked by default.
+.TP
+.B tasks \fR[\fBlist\fR|\fBremove\fR \fIid\fR|\fBclear\fR [\fB--yes\fR]]
+List, remove or clear the tasks stored in
+.IR tasks.json .
+.SS Diagnostics and utilities
+.TP
+.B doctor \fR[\fB--json\fR]
+Check Node.js, platform, service manager, dependencies, browser,
+configuration, AI detection, service, WhatsApp session, data folder
+permissions, launcher and log.
+.TP
+.B man \fR[\fB--path\fR]
+Open this manual page with
+.BR man (1).
+With
+.B --path
+print the source file path instead.
+.TP
+.B completions \fIbash\fR|\fIzsh\fR|\fIfish\fR|\fIpowershell\fR
+Print a shell completion script.
+.TP
+.B version
+Print the installed version (also
+.BR -v ", " --version ).
+.TP
+.B help \fR[\fIcommand\fR]
+Show general help or help for one command.
+.SH CONFIGURATION
+Configuration is stored in JSON at:
+.TP
+Linux/macOS
+.I ~/.config/whatsapp-agent/config.json
+.TP
+Windows
+.I %APPDATA%\ewhatsapp-agent\econfig.json
+.PP
+Top-level keys:
+.BR provider ,
+.BR model ,
+.BR url ,
+.BR apiKey ,
+.BR browserPath ,
+.BR fallback ,
+.BR timeoutMs
+and
+.BR providers .
+.SH FILES
+.TP
+.I ~/.config/whatsapp-agent/config.json
+Main configuration file (mode 600 on POSIX systems).
+.TP
+.I ~/.local/share/whatsapp-agent/
+Default runtime data directory on Linux (session, tasks, QR, logs and PID).
+On macOS it is
+.IR "~/Library/Application Support/whatsapp-agent" ;
+on Windows
+.IR "%LOCALAPPDATA%\ewhatsapp-agent" .
+.TP
+.I tasks.json
+Persistent tasks with the shape
+.BR { "nextId": N, "tasks": [...] } .
+.TP
+.I ~/.local/bin/whatsapp-agent
+Terminal launcher on Linux/macOS. On Windows:
+.IR "%LOCALAPPDATA%\ePrograms\ewhatsapp-agent\ewhatsapp-agent.cmd" .
+.TP
+.I ~/.config/systemd/user/whatsapp-agent.service
+systemd user unit generated by the installer on Linux.
+.TP
+.I ~/Library/LaunchAgents/com.whatsapp-agent.plist
+macOS LaunchAgent generated by the installer.
+.SH ENVIRONMENT
+.TP
+.B WA_AGENT_CONFIG
+Path to the configuration file.
+.TP
+.B WA_AGENT_CONFIG_DIR
+Base configuration directory (default
+.I ~/.config/whatsapp-agent
+or
+.IR "%APPDATA%\ewhatsapp-agent" ).
+.TP
+.B WA_AGENT_DATA_DIR
+Runtime data directory (session, tasks, QR, logs, PID).
+.TP
+.B WA_AGENT_SERVICE_MANAGER
+Force
+.BR systemd ,
+.BR launchd ,
+or
+.BR detached .
+.TP
+.B WA_AGENT_SOCKET
+Override the terminal socket path.
+.TP
+.B WA_AGENT_LOG ", " WA_AGENT_AUTH_DIR ", " WA_AGENT_CACHE_DIR ", " WA_TASKS_FILE ", " WA_QR_FILE ", " WA_QR_IMAGE ", " WA_AGENT_PID_FILE
+Override individual paths.
+.TP
+.B CHROME_PATH
+Browser executable for WhatsApp Web.
+.TP
+.B NO_COLOR
+Disable colored output (also
+.BR --no-color ).
+.TP
+.B AI_PROVIDER ", " AI_MODEL ", " AI_URL ", " AI_API_KEY ", " AI_TIMEOUT_MS
+Force a provider or configure a custom OpenAI-compatible endpoint.
+.TP
+.B OLLAMA_URL ", " OLLAMA_HOST ", " OLLAMA_MODEL
+Ollama-specific settings.
+.TP
+.B OPENAI_API_KEY ", " ANTHROPIC_API_KEY ", " GEMINI_API_KEY ", \fIetc.\fR
+Cloud provider API keys.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Error: invalid command, invalid file, failed operation, or
+.B doctor
+found critical errors.
+.TP
+.B 3
+.B status
+only: the service is not active or not installed.
+.SH EXAMPLES
+.PP
+Install and start with a local Ollama model:
+.PP
+.RS
+.EX
+whatsapp-agent install --provider ollama --model qwen2.5:3b
+whatsapp-agent qr
+whatsapp-agent status
+whatsapp-agent logs -f
+.RE
+.PP
+Pin a cloud provider:
+.PP
+.RS
+.EX
+whatsapp-agent ai set anthropic --api-key sk-ant-... --model claude-3-5-haiku-latest
+whatsapp-agent restart
+.RE
+.PP
+Manage tasks:
+.PP
+.RS
+.EX
+whatsapp-agent tasks list
+whatsapp-agent tasks remove T1
+.RE
+.SH SEE ALSO
+.BR man (1),
+.BR systemctl (1),
+.BR launchctl (1)
+.PP
+Full documentation and provider details are available in the project
+repository under
+.I docs/.

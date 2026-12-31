@@ -1,33 +1,33 @@
-name: ✨ Solicitar una función
-description: Propón una mejora o nuevo comando
+name: ✨ Request a feature
+description: Suggest an improvement or a new command
 title: '[Feature]: '
 labels: ['enhancement']
 body:
   - type: textarea
-    id: problema
+    id: problem
     attributes:
-      label: ¿Qué problema resuelve?
-      description: Describe la necesidad o limitación actual.
+      label: What problem does it solve?
+      description: Describe the current need or limitation.
     validations:
       required: true
   - type: textarea
-    id: propuesta
+    id: proposal
     attributes:
-      label: Solución propuesta
-      description: Cómo te gustaría que funcionara (comando, opción, comportamiento).
+      label: Proposed solution
+      description: How would you like it to work (command, option, behavior)?
     validations:
       required: true
   - type: dropdown
-    id: plataforma
+    id: platform
     attributes:
-      label: Plataformas relevantes
+      label: Relevant platforms
       multiple: true
       options:
         - Linux
         - macOS
         - Windows
-        - Todas
+        - All
   - type: textarea
-    id: alternativas
+    id: alternatives
     attributes:
-      label: Alternativas consideradas
+      label: Alternatives considered

@@ -7,12 +7,12 @@ const os = require('os')
 const path = require('path')
 const { spawnSync } = require('child_process')
 
-const RAIZ = path.resolve(__dirname, '..')
-const CLI = path.join(RAIZ, 'cli.js')
-const PAQUETE = require('../package.json')
+const ROOT = path.resolve(__dirname, '..')
+const CLI = path.join(ROOT, 'cli.js')
+const PACKAGE = require('../package.json')
 
-function crearEntorno(t) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'agente-cli-'))
+function createEnv(t) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-cli-'))
   t.after(() => fs.rmSync(base, { recursive: true, force: true }))
   const home = path.join(base, 'home')
   const configDir = path.join(base, 'config')
@@ -29,21 +29,25 @@ function crearEntorno(t) {
     APPDATA: appData,
     LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
     XDG_CONFIG_HOME: path.join(home, '.config'),
-    AGENTE_CONFIG_DIR: configDir,
-    AGENTE_CONFIG: path.join(configDir, 'config.json'),
-    AGENTE_DATA_DIR: dataDir,
-    AGENTE_SOCKET: path.join(base, 'agente.sock'),
-    AGENTE_GESTOR_SERVICIO: 'detached'
+    XDG_DATA_HOME: path.join(home, '.local', 'share'),
+    WA_AGENT_CONFIG_DIR: configDir,
+    WA_AGENT_CONFIG: path.join(configDir, 'config.json'),
+    WA_AGENT_DATA_DIR: dataDir,
+    WA_AGENT_SOCKET: path.join(base, 'agent.sock'),
+    WA_AGENT_SERVICE_MANAGER: 'detached'
   }
-  for (const clave of Object.keys(env)) {
-    if (/_API_KEY$/.test(clave) || /^(AI_|OLLAMA_|LMSTUDIO_|LLAMACPP_|VLLM_|JAN_|LOCALAI_)/.test(clave)) {
-      delete env[clave]
+  for (const key of Object.keys(env)) {
+    if (
+      /_API_KEY$/.test(key) ||
+      /^(AI_|OLLAMA_|LMSTUDIO_|LLAMACPP_|VLLM_|JAN_|LOCALAI_)/.test(key)
+    ) {
+      delete env[key]
     }
   }
   return { base, home, configDir, dataDir, env }
 }
 
-function ejecutarCli(args, env) {
+function runCli(args, env) {
   return spawnSync(process.execPath, [CLI, ...args], {
     encoding: 'utf8',
     env,
@@ -51,157 +55,203 @@ function ejecutarCli(args, env) {
   })
 }
 
-test('--version y --help funcionan', (t) => {
-  const { env } = crearEntorno(t)
-  const version = ejecutarCli(['--version'], env)
+test('--version and --help work, and every command has its own -h help', (t) => {
+  const { env } = createEnv(t)
+  const version = runCli(['--version'], env)
   assert.equal(version.status, 0)
-  assert.equal(version.stdout.trim(), `agente-whatsapp ${PAQUETE.version}`)
+  assert.equal(version.stdout.trim(), `whatsapp-agent ${PACKAGE.version}`)
 
-  const ayuda = ejecutarCli(['--help'], env)
-  assert.equal(ayuda.status, 0)
-  for (const cmd of ['install', 'uninstall', 'doctor', 'config', 'autostart', 'tasks', 'reset']) {
-    assert.match(ayuda.stdout, new RegExp(cmd))
+  const help = runCli(['--help'], env)
+  assert.equal(help.status, 0)
+  for (const cmd of ['install', 'uninstall', 'doctor', 'config', 'autostart', 'tasks', 'man', 'reset']) {
+    assert.match(help.stdout, new RegExp(cmd))
   }
 
-  const ayudaInstall = ejecutarCli(['help', 'install'], env)
-  assert.equal(ayudaInstall.status, 0)
-  assert.match(ayudaInstall.stdout, /--provider/)
-  assert.match(ayudaInstall.stdout, /--no-autostart/)
+  const helpInstall = runCli(['help', 'install'], env)
+  assert.equal(helpInstall.status, 0)
+  assert.match(helpInstall.stdout, /--provider/)
+  assert.match(helpInstall.stdout, /--no-autostart/)
+
+  const installFlag = runCli(['install', '-h'], env)
+  assert.equal(installFlag.status, 0)
+  assert.match(installFlag.stdout, /whatsapp-agent install/)
+  assert.match(installFlag.stdout, /--no-start/)
+  assert.doesNotMatch(installFlag.stdout, /Usage: whatsapp-agent <command>/)
+
+  const logsFlag = runCli(['logs', '--help'], env)
+  assert.equal(logsFlag.status, 0)
+  assert.match(logsFlag.stdout, /--follow/)
+  assert.match(logsFlag.stdout, /whatsapp-agent logs/)
+  assert.doesNotMatch(logsFlag.stdout, /Usage: whatsapp-agent <command>/)
+
+  const statusFlag = runCli(['status', '-h'], env)
+  assert.equal(statusFlag.status, 0)
+  assert.match(statusFlag.stdout, /whatsapp-agent status/)
+  assert.match(statusFlag.stdout, /--json/)
 })
 
-test('config set/get/unset/show/reset funcionan con archivo temporal', (t) => {
-  const { env } = crearEntorno(t)
-  const rutaConfig = env.AGENTE_CONFIG
+test('man command exposes the generated manual page', (t) => {
+  const { env } = createEnv(t)
+  const source = runCli(['man', '--path'], env)
+  assert.equal(source.status, 0, source.stderr)
+  const manFile = source.stdout.trim()
+  assert.equal(manFile, path.join(ROOT, 'man', 'whatsapp-agent.1'))
+  assert.ok(fs.existsSync(manFile))
+  const content = fs.readFileSync(manFile, 'utf8')
+  assert.match(content, /^\.TH WHATSAPP-AGENT 1/m)
+  assert.match(content, /whatsapp-agent install/)
 
-  let r = ejecutarCli(['config', 'set', 'provider', 'ollama'], env)
+  const help = runCli(['man', '-h'], env)
+  assert.equal(help.status, 0)
+  assert.match(help.stdout, /Usage: whatsapp-agent man/)
+})
+
+test('config set/get/unset/show/reset work on a temporary file', (t) => {
+  const { env } = createEnv(t)
+  const configFile = env.WA_AGENT_CONFIG
+
+  let r = runCli(['config', 'set', 'provider', 'ollama'], env)
   assert.equal(r.status, 0, r.stderr)
-  let datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.provider, 'ollama')
+  let data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.provider, 'ollama')
 
-  r = ejecutarCli(['config', 'set', 'fallback', 'false'], env)
+  r = runCli(['config', 'set', 'fallback', 'false'], env)
   assert.equal(r.status, 0)
-  datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.fallback, false)
+  data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.fallback, false)
 
-  r = ejecutarCli(['config', 'set', 'providers.custom.url', 'http://127.0.0.1:1234/v1'], env)
+  r = runCli(['config', 'set', 'providers.custom.url', 'http://127.0.0.1:1234/v1'], env)
   assert.equal(r.status, 0)
-  r = ejecutarCli(['config', 'set', 'providers.custom.apiKey', 'sk-secreta-123456'], env)
+  r = runCli(['config', 'set', 'providers.custom.apiKey', 'sk-secret-123456'], env)
   assert.equal(r.status, 0)
-  datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.providers.custom.url, 'http://127.0.0.1:1234/v1')
-  assert.equal(datos.providers.custom.apiKey, 'sk-secreta-123456')
+  data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.providers.custom.url, 'http://127.0.0.1:1234/v1')
+  assert.equal(data.providers.custom.apiKey, 'sk-secret-123456')
 
-  r = ejecutarCli(['config', 'get', 'providers.custom.url'], env)
+  r = runCli(['config', 'get', 'providers.custom.url'], env)
   assert.equal(r.status, 0)
   assert.equal(r.stdout.trim(), 'http://127.0.0.1:1234/v1')
 
-  r = ejecutarCli(['config', 'get', 'fallback'], env)
+  r = runCli(['config', 'get', 'fallback'], env)
   assert.equal(r.status, 0)
   assert.equal(r.stdout.trim(), 'false')
 
-  r = ejecutarCli(['config', 'show'], env)
+  r = runCli(['config', 'show'], env)
   assert.equal(r.status, 0)
-  assert.doesNotMatch(r.stdout, /sk-secreta-123456/)
+  assert.doesNotMatch(r.stdout, /sk-secret-123456/)
   assert.match(r.stdout, /sk-s…56/)
 
-  r = ejecutarCli(['config', 'show', '--raw'], env)
+  r = runCli(['config', 'show', '--raw'], env)
   assert.equal(r.status, 0)
-  assert.match(r.stdout, /sk-secreta-123456/)
+  assert.match(r.stdout, /sk-secret-123456/)
 
-  r = ejecutarCli(['config', 'unset', 'providers.custom.url'], env)
+  r = runCli(['config', 'unset', 'providers.custom.url'], env)
   assert.equal(r.status, 0)
-  datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.providers.custom.url, undefined)
+  data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.providers.custom.url, undefined)
 
-  r = ejecutarCli(['config', 'get', 'no.existe'], env)
+  r = runCli(['config', 'get', 'does.not.exist'], env)
   assert.equal(r.status, 1)
 
-  r = ejecutarCli(['config', 'reset', '--yes'], env)
+  r = runCli(['config', 'reset', '--yes'], env)
   assert.equal(r.status, 0)
-  datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.provider, 'auto')
-  assert.equal(datos.fallback, true)
+  data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.provider, 'auto')
+  assert.equal(data.fallback, true)
 })
 
-test('ai set, ai auto y proveedor inválido', (t) => {
-  const { env } = crearEntorno(t)
-  const rutaConfig = env.AGENTE_CONFIG
+test('ai set, ai auto and invalid provider', (t) => {
+  const { env } = createEnv(t)
+  const configFile = env.WA_AGENT_CONFIG
 
-  let r = ejecutarCli(['ai', 'set', 'ollama', '--model', 'gemma3:4b'], env)
+  let r = runCli(['ai', 'set', 'ollama', '--model', 'gemma3:4b'], env)
   assert.equal(r.status, 0, r.stderr)
-  let datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.provider, 'ollama')
-  assert.equal(datos.providers.ollama.model, 'gemma3:4b')
+  let data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.provider, 'ollama')
+  assert.equal(data.providers.ollama.model, 'gemma3:4b')
 
-  r = ejecutarCli(['ai', 'auto'], env)
+  r = runCli(['ai', 'auto'], env)
   assert.equal(r.status, 0)
-  datos = JSON.parse(fs.readFileSync(rutaConfig, 'utf8'))
-  assert.equal(datos.provider, 'auto')
+  data = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  assert.equal(data.provider, 'auto')
 
-  r = ejecutarCli(['ai', 'set', 'inexistente'], env)
+  r = runCli(['ai', 'set', 'nonexistent'], env)
   assert.equal(r.status, 1)
-  assert.match(r.stdout + r.stderr, /desconocido/i)
+  assert.match(r.stdout + r.stderr, /Unknown provider/i)
 })
 
-test('tasks list, remove y clear', (t) => {
-  const { dataDir, env } = crearEntorno(t)
+test('tasks list, remove and clear', (t) => {
+  const { dataDir, env } = createEnv(t)
   fs.writeFileSync(
-    path.join(dataDir, 'tareas.json'),
+    path.join(dataDir, 'tasks.json'),
     JSON.stringify({
-      siguienteId: 3,
-      tareas: [
-        { id: 'T1', tipo: 'vigilar_chat', chat: 'Grado 11', chatId: '1@g.us' },
-        { id: 'T2', tipo: 'auto_responder', chat: 'Grado 11', texto: 'ocupado' }
+      nextId: 3,
+      tasks: [
+        { id: 'T1', type: 'watch_chat', chat: 'Grade 11', chatId: '1@g.us' },
+        { id: 'T2', type: 'auto_reply', chat: 'Grade 11', text: 'busy' }
       ]
     })
   )
 
-  let r = ejecutarCli(['tasks', 'list'], env)
+  let r = runCli(['tasks', 'list'], env)
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /T1/)
-  assert.match(r.stdout, /Grado 11/)
+  assert.match(r.stdout, /Grade 11/)
 
-  r = ejecutarCli(['tasks', 'remove', 'T1'], env)
+  r = runCli(['tasks', 'remove', 'T1'], env)
   assert.equal(r.status, 0)
-  let datos = JSON.parse(fs.readFileSync(path.join(dataDir, 'tareas.json'), 'utf8'))
-  assert.equal(datos.tareas.length, 1)
-  assert.equal(datos.tareas[0].id, 'T2')
+  let data = JSON.parse(fs.readFileSync(path.join(dataDir, 'tasks.json'), 'utf8'))
+  assert.equal(data.tasks.length, 1)
+  assert.equal(data.tasks[0].id, 'T2')
 
-  r = ejecutarCli(['tasks', 'clear', '--yes'], env)
+  r = runCli(['tasks', 'clear', '--yes'], env)
   assert.equal(r.status, 0)
-  datos = JSON.parse(fs.readFileSync(path.join(dataDir, 'tareas.json'), 'utf8'))
-  assert.equal(datos.tareas.length, 0)
+  data = JSON.parse(fs.readFileSync(path.join(dataDir, 'tasks.json'), 'utf8'))
+  assert.equal(data.tasks.length, 0)
 })
 
-test('completions genera scripts para bash, zsh, fish y powershell', (t) => {
-  const { env } = crearEntorno(t)
-  const bash = ejecutarCli(['completions', 'bash'], env)
+test('status --json reports English keys and exit code 3 when inactive', (t) => {
+  const { env } = createEnv(t)
+  fs.writeFileSync(env.WA_AGENT_CONFIG, JSON.stringify({ provider: 'auto' }))
+  const r = runCli(['status', '--json'], env)
+  assert.equal(r.status, 3, r.stderr)
+  const data = JSON.parse(r.stdout)
+  assert.equal(data.service.active, false)
+  assert.equal(data.platform.manager, 'detached')
+  assert.equal(data.config.path, env.WA_AGENT_CONFIG)
+  assert.ok(Array.isArray(data.ai.detected))
+  assert.equal(data.tasks, 0)
+})
+
+test('completions generates scripts for bash, zsh, fish and powershell', (t) => {
+  const { env } = createEnv(t)
+  const bash = runCli(['completions', 'bash'], env)
   assert.equal(bash.status, 0)
-  assert.match(bash.stdout, /complete -F _agente_whatsapp_completions/)
+  assert.match(bash.stdout, /complete -F _whatsapp_agent_completions/)
 
-  const zsh = ejecutarCli(['completions', 'zsh'], env)
+  const zsh = runCli(['completions', 'zsh'], env)
   assert.equal(zsh.status, 0)
-  assert.match(zsh.stdout, /#compdef agente-whatsapp/)
+  assert.match(zsh.stdout, /#compdef whatsapp-agent/)
 
-  const fish = ejecutarCli(['completions', 'fish'], env)
+  const fish = runCli(['completions', 'fish'], env)
   assert.equal(fish.status, 0)
-  assert.match(fish.stdout, /complete -c agente-whatsapp/)
+  assert.match(fish.stdout, /complete -c whatsapp-agent/)
 
-  const ps = ejecutarCli(['completions', 'powershell'], env)
+  const ps = runCli(['completions', 'powershell'], env)
   assert.equal(ps.status, 0)
   assert.match(ps.stdout, /Register-ArgumentCompleter/)
 })
 
-test('uninstall --yes sin servicio instalado no falla y --purge limpia datos temporales', (t) => {
-  const { base, configDir, dataDir, env } = crearEntorno(t)
-  const rutaConfig = env.AGENTE_CONFIG
-  fs.writeFileSync(rutaConfig, JSON.stringify({ provider: 'auto' }))
+test('uninstall --yes without an installed service does not fail and --purge cleans temporary data', (t) => {
+  const { base, configDir, dataDir, env } = createEnv(t)
+  const configFile = env.WA_AGENT_CONFIG
+  fs.writeFileSync(configFile, JSON.stringify({ provider: 'auto' }))
   fs.mkdirSync(path.join(dataDir, '.wwebjs_auth'), { recursive: true })
-  fs.writeFileSync(path.join(dataDir, 'tareas.json'), '{}')
+  fs.writeFileSync(path.join(dataDir, 'tasks.json'), '{}')
 
-  const r = ejecutarCli(['uninstall', '--yes', '--purge'], env)
+  const r = runCli(['uninstall', '--yes', '--purge'], env)
   assert.equal(r.status, 0, r.stderr)
-  assert.equal(fs.existsSync(rutaConfig), false)
+  assert.equal(fs.existsSync(configFile), false)
   assert.equal(fs.existsSync(configDir), false)
   assert.equal(fs.existsSync(dataDir), false)
   assert.equal(fs.existsSync(base), true)
