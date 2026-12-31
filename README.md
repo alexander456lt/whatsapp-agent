@@ -9,8 +9,9 @@ notify you when someone writes, and send automatic replies.
   Jan, OpenAI-compatible endpoints and cloud providers (OpenAI, Anthropic
   Claude, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI, Cerebras,
   Fireworks, DeepInfra).
-- **Multilingual replies**: understands requests in English, Spanish and
-  other languages, and answers in the user's language.
+- **Multilingual replies**: detects the language of each message and answers
+  in that same language (Spanish, English, French, Portuguese, Italian, German,
+  Dutch, Polish, Turkish, Russian, Arabic, Japanese, Chinese and more).
 - **Cross-platform**: Linux, macOS and Windows.
 - **Full CLI control**: update, start, stop, restart, status, logs, QR, AI,
   configuration, tasks, auto-start, diagnostics, manual page and more.
