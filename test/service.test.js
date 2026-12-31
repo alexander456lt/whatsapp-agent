@@ -80,12 +80,23 @@ test('generateXdgAutostart creates a valid XDG entry', () => {
   const desktop = generateXdgAutostart({
     node: '/usr/bin/node',
     agent: '/home/ana/agent/agent.js',
-    config: '/home/ana/.config/whatsapp-agent/config.json'
+    config: '/home/ana/.config/whatsapp-agent/config.json',
+    useEnv: true
   })
   assert.match(desktop, /^\[Desktop Entry\]/)
   assert.match(desktop, /Type=Application/)
-  assert.match(desktop, /Exec=.*agent\.js/)
+  assert.match(desktop, /Exec=\/usr\/bin\/env WA_AGENT_CONFIG=/)
   assert.match(desktop, /WA_AGENT_CONFIG=/)
+  assert.match(desktop, /agent\.js/)
+
+  const fallback = generateXdgAutostart({
+    node: '/usr/bin/node',
+    agent: '/home/ana/agent/agent.js',
+    config: '/home/ana/.config/whatsapp-agent/config.json',
+    useEnv: false
+  })
+  assert.match(fallback, /Exec=\/usr\/bin\/node \/home\/ana\/agent\/agent\.js/)
+  assert.doesNotMatch(fallback, /WA_AGENT_CONFIG=/)
 })
 
 test('detectBackend picks windows, launchd, systemd or detached by platform', () => {

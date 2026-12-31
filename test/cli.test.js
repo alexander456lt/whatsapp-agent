@@ -222,7 +222,8 @@ test('status --json reports English keys and exit code 3 when inactive', (t) => 
   assert.equal(r.status, 3, r.stderr)
   const data = JSON.parse(r.stdout)
   assert.equal(data.service.active, false)
-  assert.equal(data.platform.manager, 'detached')
+  const expectedManager = process.platform === 'win32' ? 'windows' : 'detached'
+  assert.equal(data.platform.manager, expectedManager)
   assert.equal(data.config.path, env.WA_AGENT_CONFIG)
   assert.ok(Array.isArray(data.ai.detected))
   assert.equal(data.tasks, 0)

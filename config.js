@@ -227,12 +227,13 @@ function findInPath(name, { env = process.env, platform = process.platform } = {
   if (path.isAbsolute(name) || name.includes('/') || name.includes('\\')) {
     return isExecutable(name) ? name : ''
   }
+  const platformPath = platform === 'win32' ? path.win32 : path.posix
   const pathEnv = env.PATH || env.Path || ''
-  const dirs = pathEnv.split(path.delimiter).filter(Boolean)
+  const dirs = pathEnv.split(platformPath.delimiter).filter(Boolean)
   const names = executableNames(name, platform, env)
   for (const dir of dirs) {
     for (const candidate of names) {
-      const full = path.join(dir, candidate)
+      const full = platformPath.join(dir, candidate)
       if (isExecutable(full)) return full
     }
   }
@@ -245,20 +246,21 @@ function browserCandidates(
 ) {
   const candidates = [env.CHROME_PATH, config.browserPath]
   const configured = config.browserPath
+  const platformPath = platform === 'win32' ? path.win32 : path.posix
 
   if (platform === 'win32') {
     const roots = [
       env.PROGRAMFILES,
       env['PROGRAMFILES(X86)'],
       env.LOCALAPPDATA,
-      path.join(home, 'AppData', 'Local')
+      platformPath.join(home, 'AppData', 'Local')
     ].filter(Boolean)
     for (const root of [...new Set(roots)]) {
       candidates.push(
-        path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-        path.join(root, 'Chromium', 'Application', 'chrome.exe'),
-        path.join(root, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
-        path.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+        platformPath.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        platformPath.join(root, 'Chromium', 'Application', 'chrome.exe'),
+        platformPath.join(root, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+        platformPath.join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
       )
     }
   } else if (platform === 'darwin') {
@@ -270,8 +272,8 @@ function browserCandidates(
       'Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary'
     ]
     for (const app of apps) {
-      candidates.push(path.join('/Applications', app))
-      candidates.push(path.join(home, 'Applications', app))
+      candidates.push(platformPath.join('/Applications', app))
+      candidates.push(platformPath.join(home, 'Applications', app))
     }
   } else {
     candidates.push(
@@ -287,7 +289,7 @@ function browserCandidates(
       '/snap/bin/brave',
       '/usr/lib/chromium/chromium',
       '/var/lib/flatpak/exports/bin/org.chromium.Chromium',
-      path.join(home, '.local', 'bin', 'chromium')
+      platformPath.join(home, '.local', 'bin', 'chromium')
     )
   }
 

@@ -149,10 +149,14 @@ test('browserCandidates finds typical paths on Windows, macOS and Linux', () => 
     }
   )
   assert.ok(
-    win.some(p => p.includes(path.join('Google', 'Chrome', 'Application', 'chrome.exe')))
+    win.some(p =>
+      p.includes(path.win32.join('Google', 'Chrome', 'Application', 'chrome.exe'))
+    )
   )
   assert.ok(
-    win.some(p => p.includes(path.join('Microsoft', 'Edge', 'Application', 'msedge.exe')))
+    win.some(p =>
+      p.includes(path.win32.join('Microsoft', 'Edge', 'Application', 'msedge.exe'))
+    )
   )
 
   const mac = config.browserCandidates(

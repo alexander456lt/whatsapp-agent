@@ -160,9 +160,10 @@ function desktopArg(text) {
 function generateXdgAutostart({
   node = process.execPath,
   agent = AGENT_ENTRY,
-  config = CONFIG_PATH
+  config = CONFIG_PATH,
+  useEnv = fs.existsSync('/usr/bin/env')
 } = {}) {
-  const env = fs.existsSync('/usr/bin/env') ? '/usr/bin/env' : ''
+  const env = useEnv ? '/usr/bin/env' : ''
   const executable = env || node
   const args = [
     ...(env ? [`WA_AGENT_CONFIG=${config}`] : []),
