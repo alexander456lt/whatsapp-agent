@@ -61,6 +61,11 @@ test('--version and --help work, and every command has its own -h help', (t) => 
   assert.equal(version.status, 0)
   assert.equal(version.stdout.trim(), `whatsapp-agent ${PACKAGE.version}`)
 
+  const bare = runCli([], env)
+  assert.equal(bare.status, 0)
+  assert.equal(bare.stdout, '')
+  assert.equal(bare.stderr, '')
+
   const help = runCli(['--help'], env)
   assert.equal(help.status, 0)
   for (const cmd of ['install', 'uninstall', 'doctor', 'config', 'autostart', 'tasks', 'man', 'reset']) {

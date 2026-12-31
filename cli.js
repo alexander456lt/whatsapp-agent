@@ -2725,7 +2725,8 @@ async function main() {
   }
 
   if (!command) {
-    return showHelp('')
+    // Bare invocation (no arguments) prints nothing.
+    return 0
   }
 
   switch (command) {
