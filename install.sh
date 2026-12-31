@@ -5,9 +5,9 @@
 #   bash install.sh [install options]
 #
 # Remote usage (after publishing the repository):
-#   curl -fsSL https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/alexander456lt/whatsapp-agent/main/install.sh | bash
 #
-# If your repository is not at YOUR_GITHUB_USER/whatsapp-agent, export
+# If your repository is not at alexander456lt/whatsapp-agent, export
 # WA_AGENT_REPO or edit REPO_URL before publishing:
 #   WA_AGENT_REPO=https://github.com/my-user/my-repo.git bash install.sh
 
@@ -58,7 +58,7 @@ for arg in "$@"; do
   esac
 done
 
-REPO_URL="${WA_AGENT_REPO:-https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git}"
+REPO_URL="${WA_AGENT_REPO:-https://github.com/alexander456lt/whatsapp-agent.git}"
 DESTINATION="${WA_AGENT_DIR:-$HOME/.local/share/whatsapp-agent}"
 
 if ! command -v node >/dev/null 2>&1; then

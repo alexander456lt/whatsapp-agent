@@ -46,7 +46,7 @@ Ollama, an OpenAI-compatible server or a cloud API key).
 ### Option 1: from the repository (Linux / macOS)
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+git clone https://github.com/alexander456lt/whatsapp-agent.git
 cd whatsapp-agent
 bash install.sh
 ```
@@ -61,7 +61,7 @@ node cli.js update
 ### Option 2: from the repository (Windows)
 
 ```powershell
-git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+git clone https://github.com/alexander456lt/whatsapp-agent.git
 cd whatsapp-agent
 .\install.ps1
 ```
@@ -73,22 +73,18 @@ npm install
 node cli.js update
 ```
 
-### Option 3: one command from GitHub (after publishing)
-
-> Before publishing, replace `YOUR_GITHUB_USER` in `install.sh` / `install.ps1`
-> (the `REPO_URL` / `$RepoUrl` values) or export `WA_AGENT_REPO` with your
-> repository URL.
+### Option 3: one command from GitHub
 
 Linux / macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/alexander456lt/whatsapp-agent/main/install.sh | bash
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/alexander456lt/whatsapp-agent/main/install.ps1 | iex
 ```
 
 The script downloads the project to `~/.local/share/whatsapp-agent`
@@ -101,7 +97,7 @@ bash install.sh --yes --provider ollama --model qwen2.5:3b
 
 Both scripts support `--help`.
 
-### Option 4: from npm (after publishing)
+### Option 4: from npm (when published)
 
 ```bash
 npm install -g whatsapp-agent-cli
@@ -339,7 +335,7 @@ More details in [SECURITY.md](SECURITY.md).
 ## Development
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+git clone https://github.com/alexander456lt/whatsapp-agent.git
 cd whatsapp-agent
 npm install
 npm test          # node:test suite (no external services)
@@ -354,23 +350,20 @@ servers, systemd/plist/VBS/XDG generation and CLI commands. CI
 
 Contribution guide: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Publishing to GitHub
+### Repository
 
-The local repository is initialized on branch `main` with an initial commit
-(no remote). To publish it, create the repository in your account and push
-`main`:
+- GitHub: <https://github.com/alexander456lt/whatsapp-agent>
+- Default branch: `main`
+- Installer URL overrides: `WA_AGENT_REPO` (repository URL) and
+  `WA_AGENT_DIR` (download destination).
+
+To publish updates:
 
 ```bash
-# With an authenticated GitHub CLI (gh auth login):
-gh repo create whatsapp-agent-cli --public --source=. --remote=origin --push
-
-# Or without gh: create an empty repo on github.com, then:
-git remote add origin https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
-git push -u origin main
+git push origin main
 ```
 
-After the first push, update `REPO_URL` in `install.sh` and `$RepoUrl` in
-`install.ps1` (or use `WA_AGENT_REPO`) and, if you want to publish to npm:
+If you want to publish to npm:
 
 ```bash
 npm login

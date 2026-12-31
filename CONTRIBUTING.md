@@ -10,7 +10,7 @@ Thanks for your interest in improving WhatsApp Agent!
   with local HTTP servers.
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git
+git clone https://github.com/alexander456lt/whatsapp-agent.git
 cd whatsapp-agent
 npm install
 npm test

@@ -4,9 +4,9 @@
 #   .\install.ps1 [install options]
 #
 # Remote usage (after publishing the repository):
-#   irm https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/alexander456lt/whatsapp-agent/main/install.ps1 | iex
 #
-# If your repository is not at YOUR_GITHUB_USER/whatsapp-agent, export
+# If your repository is not at alexander456lt/whatsapp-agent, export
 # WA_AGENT_REPO or edit $RepoUrl before publishing:
 #   $env:WA_AGENT_REPO = 'https://github.com/my-user/my-repo.git'; .\install.ps1
 
@@ -55,7 +55,7 @@ if ($InstallArgs -contains '-h' -or $InstallArgs -contains '--help' -or $Install
 }
 $InstallArgs = @($InstallArgs | Where-Object { $_ -ne '--help' -and $_ -ne '-h' })
 
-$RepoUrl = if ($env:WA_AGENT_REPO) { $env:WA_AGENT_REPO } else { 'https://github.com/YOUR_GITHUB_USER/whatsapp-agent.git' }
+$RepoUrl = if ($env:WA_AGENT_REPO) { $env:WA_AGENT_REPO } else { 'https://github.com/alexander456lt/whatsapp-agent.git' }
 $Destination = if ($env:WA_AGENT_DIR) { $env:WA_AGENT_DIR } else { Join-Path $env:LOCALAPPDATA 'whatsapp-agent' }
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
