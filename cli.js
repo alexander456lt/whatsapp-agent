@@ -2700,16 +2700,6 @@ async function main() {
   const { command, rest, options } = normalizeArgs(argv)
 
   if (
-    options.version ||
-    command === 'version' ||
-    command === '--version' ||
-    command === '-v'
-  ) {
-    console.log(`${CLI_NAME} ${packageVersion()}`)
-    return 0
-  }
-
-  if (
     options.help ||
     command === 'help' ||
     command === '--help' ||
@@ -2722,6 +2712,16 @@ async function main() {
           : rest[0] || ''
         : command || ''
     return showHelp(topic)
+  }
+
+  if (
+    options.version ||
+    command === 'version' ||
+    command === '--version' ||
+    command === '-v'
+  ) {
+    console.log(`${CLI_NAME} ${packageVersion()}`)
+    return 0
   }
 
   if (!command) {

@@ -88,6 +88,15 @@ test('--version and --help work, and every command has its own -h help', (t) => 
   assert.equal(statusFlag.status, 0)
   assert.match(statusFlag.stdout, /whatsapp-agent status/)
   assert.match(statusFlag.stdout, /--json/)
+
+  const versionFlag = runCli(['version', '-h'], env)
+  assert.equal(versionFlag.status, 0)
+  assert.match(versionFlag.stdout, /whatsapp-agent version/)
+  assert.doesNotMatch(versionFlag.stdout, /^whatsapp-agent \d/m)
+
+  const helpFlag = runCli(['help', '-h'], env)
+  assert.equal(helpFlag.status, 0)
+  assert.match(helpFlag.stdout, /whatsapp-agent help/)
 })
 
 test('man command exposes the generated manual page', (t) => {
