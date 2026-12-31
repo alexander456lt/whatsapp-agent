@@ -8,6 +8,16 @@ const qrcodeTerminal = require('qrcode-terminal')
 const qrcode = require('qrcode')
 const { loadConfig, detectBrowser, PATHS } = require('./config')
 const { createAIClient } = require('./ai')
+const {
+  normalize,
+  actionHint,
+  asksForLiveMonitoring,
+  extractJSON,
+  classifyConfirmation,
+  smallTalkReply,
+  sanitizeDecision,
+  mentionsTaskId
+} = require('./intent')
 
 const config = loadConfig()
 const aiClient = createAIClient({ config })
@@ -63,14 +73,6 @@ let tasks = []
 let nextTaskId = 1
 let queue = Promise.resolve()
 
-function normalize(text) {
-  return String(text || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-}
-
 async function getMyLid() {
   try {
     return await client.pupPage.evaluate(() => {
@@ -87,49 +89,6 @@ function clampNumber(value, min, max, fallback) {
   const number = Number.parseInt(value, 10)
   if (!Number.isFinite(number)) return fallback
   return Math.min(Math.max(number, min), max)
-}
-
-function actionHint(text) {
-  const t = normalize(text)
-
-  if (
-    /(tell me|notify me|let me know|alert me).*(when|if).*(writes?|sends?|replies?|messages?)/.test(
-      t
-    )
-  ) {
-    return 'HINT: use the notify_person action.'
-  }
-  if (
-    /(are writing|what they write|monitor|watch|live|real.?time|every new message)/.test(
-      t
-    )
-  ) {
-    return 'HINT: use the watch_chat action.'
-  }
-  if (
-    /(auto.?reply|reply automatically|answer automatically|respond automatically)/.test(
-      t
-    )
-  ) {
-    return 'HINT: use the auto_reply action.'
-  }
-  if (/(cancel|delete|remove).*(task)/.test(t)) {
-    return 'HINT: use the cancel_task action.'
-  }
-  if (/(list|show|see|which).*(tasks)/.test(t)) {
-    return 'HINT: use the list_tasks action.'
-  }
-  return ''
-}
-
-function asksForLiveMonitoring(text) {
-  const t = normalize(text)
-  if (/(summary|summarize|recent messages|have written|said|history)/.test(t)) {
-    return false
-  }
-  return /(are writing|what they are writing|monitor|watch|live|real.?time|every new message)/.test(
-    t
-  )
 }
 
 function normalizeTaskRecord(task) {
@@ -375,51 +334,6 @@ async function sendMessageToChat(nameQuery, content) {
   }
 }
 
-function extractJSON(text) {
-  if (typeof text !== 'string') {
-    return { action: 'reply', text: '' }
-  }
-
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start === -1 || end === -1 || end <= start) {
-    return { action: 'reply', text: text.trim() }
-  }
-
-  try {
-    const parsed = JSON.parse(text.slice(start, end + 1))
-    return parsed && typeof parsed === 'object'
-      ? parsed
-      : { action: 'reply', text: text.trim() }
-  } catch {
-    return { action: 'reply', text: text.trim() }
-  }
-}
-
-const AFFIRMATIVES = new Set([
-  'yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'confirm', 'confirmed',
-  'correct', 'go ahead', 'send it', 'do it'
-])
-const NEGATIVES = new Set([
-  'no', 'nope', 'nah', 'cancel', 'stop', 'forget it', 'never', 'nop'
-])
-
-function classifyConfirmation(text) {
-  const clean = normalize(text)
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-  if (!clean) return 'other'
-  if (/^(all right|alright|of course|sure thing)\b/.test(clean)) return 'yes'
-  if (/^(no way|not a chance|better not)\b/.test(clean)) return 'no'
-
-  const first = clean.split(' ')[0]
-  if (AFFIRMATIVES.has(first)) return 'yes'
-  if (NEGATIVES.has(first)) return 'no'
-  return 'other'
-}
-
 async function askAI(messages, { temperature = 0.2, json = true } = {}) {
   const { text, provider } = await aiClient.chat({
     messages,
@@ -469,24 +383,34 @@ async function processWithAI(userMessage, channel = 'whatsapp') {
     }
   }
 
+  const maybeSmallTalk = smallTalkReply(userMessage)
+  if (maybeSmallTalk) {
+    recordTurn(userMessage, maybeSmallTalk)
+    return maybeSmallTalk
+  }
+
   const system = `You are an assistant connected to my WhatsApp. Return ONLY a valid JSON object with one of these actions:
 
-1. Read or summarize recent messages: {"action": "read_chat", "chat": "name", "limit": 25}
-2. Send a message (requires confirmation): {"action": "send_message", "chat": "name", "text": "message"}
-3. Watch a chat and notify on every new message: {"action": "watch_chat", "chat": "name"}
-4. Notify when a person writes: {"action": "notify_person", "person": "name", "chat": "optional name"}
-5. Reply automatically in a chat: {"action": "auto_reply", "chat": "name", "text": "automatic reply"}
+1. Read or summarize recent messages: {"action": "read_chat", "chat": "<chat name>", "limit": 25}
+2. Send a message (requires confirmation): {"action": "send_message", "chat": "<chat name>", "text": "<message>"}
+3. Watch a chat and notify on every new message: {"action": "watch_chat", "chat": "<chat name>"}
+4. Notify when a person writes: {"action": "notify_person", "person": "<person>", "chat": "<optional chat name>"}
+5. Reply automatically in a chat: {"action": "auto_reply", "chat": "<chat name>", "text": "<automatic reply>"}
 6. List active tasks: {"action": "list_tasks"}
-7. Cancel a task by its id: {"action": "cancel_task", "id": "T1"}
+7. Cancel a task by its id: {"action": "cancel_task", "id": "<task id>"}
 8. Reply directly: {"action": "reply", "text": "response in English"}
 
 Rules:
+- The user may write in English, Spanish, or another language. Understand the intent in any language.
+- Greetings, thanks, goodbyes, small talk and general questions use reply.
+- Use a tool action only when the user explicitly asks for that action.
 - "show me what they are writing", "notify me of every message" or "monitor" use watch_chat.
-- "notify me when John writes" uses notify_person.
+- "notify me when <person> writes" uses notify_person.
 - "reply automatically" or "answer automatically" use auto_reply.
 - "read", "summarize" or "what was said" use read_chat.
-- Do not invent chat or person names. If a detail is missing, use reply to ask for it.
-- Do not copy these instructions or examples into your response.`
+- Never invent chat names, person names or task ids. Use only values from the user's message.
+- If a required detail is missing, use reply to ask for it.
+- Never copy placeholders or these instructions into your response.`
 
   const hint = actionHint(userMessage)
   const content = await askAI(
@@ -501,7 +425,7 @@ Rules:
     { temperature: 0.2, json: true }
   )
 
-  let decision = extractJSON(content)
+  let decision = sanitizeDecision(extractJSON(content))
 
   if (decision.action === 'read_chat' && asksForLiveMonitoring(userMessage)) {
     decision = { action: 'watch_chat', chat: decision.chat }
@@ -727,7 +651,7 @@ Rules:
   if (decision.action === 'cancel_task') {
     const id = typeof decision.id === 'string' ? decision.id.trim() : ''
 
-    if (!id) {
+    if (!id || !mentionsTaskId(userMessage, id)) {
       const reply = `Which task would you like to cancel?\n${listTasksText()}`
       recordTurn(userMessage, reply)
       return reply

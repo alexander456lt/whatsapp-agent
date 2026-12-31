@@ -49,6 +49,9 @@ The format follows a simplified version of
 
 - Fresh installs skip Puppeteer's browser download when a system browser is
   available, avoiding post-install failures from incomplete browser caches.
+- Greetings and small talk now get a direct reply instead of hallucinated
+  WhatsApp actions, and placeholder or unrequested task ids are rejected.
+  Intent hints also recognize Spanish requests.
 
 ## [1.2.0] - 2026-12-30
 

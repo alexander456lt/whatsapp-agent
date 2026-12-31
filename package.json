@@ -13,6 +13,7 @@
     "cli.js",
     "config.js",
     "ai.js",
+    "intent.js",
     "service.js",
     "util.js",
     "chat_terminal.js",
@@ -34,7 +35,7 @@
     "status": "node cli.js status",
     "doctor": "node cli.js doctor",
     "setup": "node cli.js update",
-    "test": "node --test test/config.test.js test/ai.test.js test/service.test.js test/cli.test.js",
+    "test": "node --test test/config.test.js test/ai.test.js test/intent.test.js test/service.test.js test/cli.test.js",
     "prepublishOnly": "npm test"
   },
   "engines": {
