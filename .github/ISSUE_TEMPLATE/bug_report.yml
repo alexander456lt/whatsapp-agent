@@ -1,0 +1,54 @@
+name: 🐛 Reportar un error
+description: Algo no funciona como debería
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar. Antes de enviar, revisa la salida de `agente-whatsapp doctor`
+        y **borra cualquier clave API, número de teléfono o dato personal**.
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripción del problema
+      description: ¿Qué esperabas que pasara y qué pasó realmente?
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Ejecuté `agente-whatsapp ...`
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Salida de `agente-whatsapp doctor`
+      render: text
+  - type: input
+    id: sistema
+    attributes:
+      label: Sistema operativo y versión de Node
+      placeholder: 'Ej.: Windows 11, Node 20.11 / Ubuntu 24.04, Node 22'
+    validations:
+      required: true
+  - type: dropdown
+    id: proveedor
+    attributes:
+      label: Proveedor de IA
+      options:
+        - Ollama
+        - OpenAI-compatible local (LM Studio, llama.cpp, vLLM, Jan, LocalAI)
+        - OpenAI / Anthropic / Gemini / otro en la nube
+        - Ninguno detectado
+        - No aplica
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs relevantes
+      description: Salida de `agente-whatsapp logs -n 50` (sin datos sensibles)
+      render: text

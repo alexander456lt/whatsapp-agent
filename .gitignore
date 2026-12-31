@@ -1,0 +1,36 @@
+# Dependencias
+node_modules/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Datos de ejecución del agente (nunca subir a GitHub)
+logs/
+*.log
+.wwebjs_auth/
+.wwebjs_auth.bak-*/
+.wwebjs_cache/
+whatsapp_qr.txt
+whatsapp_qr.png
+tareas.json
+agente.pid
+config.json
+
+# Variables de entorno con claves
+.env
+.env.*
+!.env.example
+
+# Empaquetado y cobertura
+coverage/
+*.tgz
+*.tar.gz
+
+# Sistema operativo / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
