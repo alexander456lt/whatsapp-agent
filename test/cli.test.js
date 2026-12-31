@@ -68,6 +68,9 @@ test('--version and --help work, and every command has its own -h help', (t) => 
 
   const help = runCli(['--help'], env)
   assert.equal(help.status, 0)
+  for (const section of ['DESCRIPTION', 'USAGE', 'FLAGS', 'GLOBAL FLAGS', 'COMMANDS']) {
+    assert.match(help.stdout, new RegExp(`^${section}$`, 'm'))
+  }
   for (const cmd of ['install', 'uninstall', 'doctor', 'config', 'autostart', 'tasks', 'man', 'reset']) {
     assert.match(help.stdout, new RegExp(cmd))
   }
@@ -117,7 +120,10 @@ test('man command exposes the generated manual page', (t) => {
 
   const help = runCli(['man', '-h'], env)
   assert.equal(help.status, 0)
-  assert.match(help.stdout, /Usage: whatsapp-agent man/)
+  assert.match(help.stdout, /USAGE\n\s+whatsapp-agent man/)
+  for (const section of ['DESCRIPTION', 'USAGE', 'FLAGS', 'GLOBAL FLAGS', 'COMMANDS']) {
+    assert.match(help.stdout, new RegExp(`^${section}$`, 'm'))
+  }
 })
 
 test('config set/get/unset/show/reset work on a temporary file', (t) => {

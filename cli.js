@@ -2396,298 +2396,398 @@ async function cmdUninstall(options) {
 // Help
 // ---------------------------------------------------------------------------
 
+const GLOBAL_FLAGS = [
+  ['-h, --help', 'Show help for the CLI or for a specific command'],
+  ['-v, --version', 'Show the installed version'],
+  ['--no-color', 'Disable colored output']
+]
+
+function wrapText(text, width = 76) {
+  const words = String(text).split(/\s+/).filter(Boolean)
+  if (!words.length) return ['']
+  const lines = []
+  let line = ''
+  for (const word of words) {
+    if (!line) {
+      line = word
+    } else if (line.length + 1 + word.length <= width) {
+      line += ` ${word}`
+    } else {
+      lines.push(line)
+      line = word
+    }
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+function helpRows(rows) {
+  const width = Math.min(
+    26,
+    Math.max(...rows.map(row => row[0].length)) + 2
+  )
+  for (const [label, description] of rows) {
+    const lines = wrapText(description, 76 - width)
+    console.log(`  ${label.padEnd(width)}${lines[0]}`)
+    for (let i = 1; i < lines.length; i++) {
+      console.log(`${' '.repeat(2 + width)}${lines[i]}`)
+    }
+  }
+}
+
+function renderHelp({
+  title,
+  description,
+  usage,
+  flags = [],
+  commands = []
+}) {
+  console.log(bold(title))
+  console.log('')
+  console.log(bold('DESCRIPTION'))
+  for (const paragraph of description) {
+    if (!paragraph) {
+      console.log('')
+      continue
+    }
+    for (const line of wrapText(paragraph, 76)) {
+      console.log(`  ${line}`)
+    }
+  }
+  console.log('')
+  console.log(bold('USAGE'))
+  for (const line of usage) console.log(`  ${line}`)
+  console.log('')
+  console.log(bold('FLAGS'))
+  if (flags.length) helpRows(flags)
+  else console.log(gray('  No command-specific flags.'))
+  console.log('')
+  console.log(bold('GLOBAL FLAGS'))
+  helpRows(GLOBAL_FLAGS)
+  console.log('')
+  console.log(bold('COMMANDS'))
+  if (commands.length) helpRows(commands)
+  else console.log(gray('  No subcommands.'))
+  return 0
+}
+
 function showHelp(topic) {
   const t = String(topic || '').trim().toLowerCase()
 
+  if (!t) {
+    return renderHelp({
+      title: `${CLI_NAME} ${gray('v' + packageVersion())}`,
+      description: [
+        'Personal WhatsApp AI agent with automatic provider detection (Ollama, OpenAI-compatible servers and cloud providers). Cross-platform: Linux, macOS and Windows.',
+        '',
+        'Run "whatsapp-agent <command> -h" or "whatsapp-agent help <command>" for command-specific help.'
+      ],
+      usage: [`${CLI_NAME} <command> [options]`],
+      commands: [
+        ['install', 'Install or update everything (dependencies, browser, AI, service, launcher, man page)'],
+        ['uninstall', 'Remove the service, launcher and man page (--purge deletes data)'],
+        ['on', 'Start the agent service'],
+        ['off', 'Stop the agent service'],
+        ['restart', 'Restart the agent service'],
+        ['status', 'Show service, AI, WhatsApp and tasks status (--json)'],
+        ['autostart', 'Manage start at login: status | on | off'],
+        ['logs', 'Show recent logs (-f follow, -n <lines>, --clear empty)'],
+        ['qr', 'Show the pending WhatsApp QR code'],
+        ['reset', 'Unlink WhatsApp and request a new QR code (--yes)'],
+        ['terminal', 'Open the agent chat in the terminal'],
+        ['ai', 'List or configure AI providers: auto | set | test'],
+        ['config', 'View or edit the configuration: show | path | get | set | unset | reset | edit'],
+        ['tasks', 'List, remove or clear saved tasks: list | remove | clear'],
+        ['doctor', 'Run full environment diagnostics (--json)'],
+        ['man', 'Open the manual page (--path prints the source path)'],
+        ['completions', 'Generate shell completions: bash | zsh | fish | powershell'],
+        ['version', 'Show the installed version'],
+        ['help', 'Show general help or help for one command']
+      ]
+    })
+  }
+
   if (t === 'install') {
-    console.log(bold(`${CLI_NAME} install`) + gray(' — install or update everything'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} install [options]`)
-    console.log('')
-    console.log('Options:')
-    console.log(`  --provider <id>   auto | ollama | openai | anthropic | gemini | openrouter |`)
-    console.log(`                    groq | deepseek | mistral | together | xai | cerebras |`)
-    console.log(`                    fireworks | deepinfra | lmstudio | llamacpp | vllm | jan |`)
-    console.log(`                    localai | custom | openai-compatible`)
-    console.log('  --model <name>    Model to use')
-    console.log('  --url <url>       Custom endpoint (Ollama or OpenAI-compatible)')
-    console.log('  --api-key <key>   API key (or use OPENAI_API_KEY, GROQ_API_KEY, etc.)')
-    console.log('  --browser <path>  Browser for WhatsApp Web')
-    console.log('  --no-start        Configure without starting the service')
-    console.log('  --no-autostart    Do not register system auto-start')
-    console.log('  --force           Reinstall Node dependencies')
-    console.log('  -y, --yes         Do not ask (unattended mode)')
-    console.log('')
-    console.log('Cloud provider environment variables:')
-    console.log(
-      gray(
-        '  OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY/GOOGLE_API_KEY,\n' +
-          '  OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, MISTRAL_API_KEY,\n' +
-          '  TOGETHER_API_KEY, XAI_API_KEY, CEREBRAS_API_KEY, FIREWORKS_API_KEY,\n' +
-          '  DEEPINFRA_API_KEY, AI_URL+AI_API_KEY+AI_MODEL'
-      )
-    )
-    console.log('')
-    console.log('Automatically detected local servers:')
-    console.log(
-      gray(
-        '  Ollama (11434/11435), LM Studio (1234), llama.cpp/LocalAI (8080), vLLM (8000), Jan (1337)'
-      )
-    )
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} install — install or update everything`,
+      description: [
+        'Install or update everything: browser check, Node dependencies, AI provider detection, configuration, platform service, terminal launcher, man page and optional startup.',
+        '',
+        'Cloud provider keys can be passed with --api-key or set in the environment: OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY/GOOGLE_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, MISTRAL_API_KEY, TOGETHER_API_KEY, XAI_API_KEY, CEREBRAS_API_KEY, FIREWORKS_API_KEY, DEEPINFRA_API_KEY, or AI_URL + AI_API_KEY + AI_MODEL.',
+        '',
+        'Providers: auto, ollama, lmstudio, llamacpp, vllm, jan, localai, custom, openai, anthropic, gemini, openrouter, groq, deepseek, mistral, together, xai, cerebras, fireworks, deepinfra (aliases: claude, google, grok, openai-compatible).',
+        '',
+        'Automatically detected local servers: Ollama (11434/11435), LM Studio (1234), llama.cpp/LocalAI (8080), vLLM (8000), Jan (1337).'
+      ],
+      usage: [`${CLI_NAME} install [options]`],
+      flags: [
+        ['--provider <id>', 'AI provider id or auto (default: auto)'],
+        ['--model <name>', 'Model to use'],
+        ['--url <url>', 'Custom endpoint (Ollama or OpenAI-compatible)'],
+        ['--api-key <key>', 'API key for the provider'],
+        ['--browser <path>', 'Browser executable for WhatsApp Web'],
+        ['--no-start', 'Configure without starting the service'],
+        ['--no-autostart', 'Do not register system auto-start'],
+        ['--force', 'Reinstall Node dependencies'],
+        ['-y, --yes', 'Do not ask questions (unattended mode)']
+      ]
+    })
   }
 
   if (t === 'uninstall') {
-    console.log(bold(`${CLI_NAME} uninstall`) + gray(' — remove the service and launcher'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} uninstall [options]`)
-    console.log('')
-    console.log('  --yes      Do not ask for confirmation')
-    console.log('  --purge    Also delete configuration, WhatsApp session, tasks, QR and logs')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} uninstall — remove the service and launcher`,
+      description: [
+        'Stop and remove the service, terminal launcher and man page. The project folder and user data are kept unless --purge is given.'
+      ],
+      usage: [`${CLI_NAME} uninstall [options]`],
+      flags: [
+        ['-y, --yes', 'Do not ask for confirmation'],
+        ['--purge', 'Also delete configuration, WhatsApp session, tasks, QR codes, PID and logs']
+      ]
+    })
   }
 
   if (t === 'on' || t === 'start') {
-    console.log(bold(`${CLI_NAME} on`) + gray(' — start the agent service'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} on`)
-    console.log('')
-    console.log('Starts the installed service. It reports an error if the agent is not installed.')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} on — start the agent service`,
+      description: [
+        'Start the installed agent service. Reports an error if the agent is not installed.'
+      ],
+      usage: [`${CLI_NAME} on`]
+    })
   }
 
   if (t === 'off' || t === 'stop') {
-    console.log(bold(`${CLI_NAME} off`) + gray(' — stop the agent service'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} off`)
-    console.log('')
-    console.log('Stops the service and removes the terminal socket file.')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} off — stop the agent service`,
+      description: [
+        'Stop the installed agent service and remove the terminal socket file.'
+      ],
+      usage: [`${CLI_NAME} off`]
+    })
   }
 
   if (t === 'restart') {
-    console.log(bold(`${CLI_NAME} restart`) + gray(' — restart the agent service'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} restart`)
-    console.log('')
-    console.log('Restarts the installed service using the current configuration.')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} restart — restart the agent service`,
+      description: [
+        'Restart the installed agent service using the current configuration.'
+      ],
+      usage: [`${CLI_NAME} restart`]
+    })
   }
 
   if (t === 'status') {
-    console.log(bold(`${CLI_NAME} status`) + gray(' — show service, AI, WhatsApp and tasks'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} status [--json]`)
-    console.log('')
-    console.log('Options:')
-    console.log('  --json     Machine-readable output')
-    console.log('')
-    console.log('Exit codes: 0 when the service is active, 3 when inactive or not installed.')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} status — show service, AI, WhatsApp and tasks`,
+      description: [
+        'Show service state, detected AI provider, WhatsApp session state, active tasks, configuration path and log path.',
+        'Exit codes: 0 when the service is active; 3 when inactive or not installed.'
+      ],
+      usage: [`${CLI_NAME} status [--json]`],
+      flags: [['--json', 'Machine-readable JSON output']]
+    })
   }
 
   if (t === 'logs') {
-    console.log(bold(`${CLI_NAME} logs`) + gray(' — show agent logs'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} logs [options]`)
-    console.log('')
-    console.log('Options:')
-    console.log('  -f, --follow       Follow the log live')
-    console.log('  -n, --lines <n>    Number of lines to show (default: 80)')
-    console.log('  --clear            Empty the log file')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} logs — show agent logs`,
+      description: [
+        'Show recent agent log lines, follow the log live or empty the log file.'
+      ],
+      usage: [`${CLI_NAME} logs [options]`],
+      flags: [
+        ['-f, --follow', 'Follow the log live'],
+        ['-n, --lines <n>', 'Number of lines to show (default: 80)'],
+        ['--clear', 'Empty the log file']
+      ]
+    })
   }
 
   if (t === 'qr') {
-    console.log(bold(`${CLI_NAME} qr`) + gray(' — show the pending WhatsApp QR code'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} qr`)
-    console.log('')
-    console.log('Prints the QR code in the terminal and shows the PNG path when available.')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} qr — show the pending WhatsApp QR code`,
+      description: [
+        'Print the pending WhatsApp QR code in the terminal and show the PNG image path when available.'
+      ],
+      usage: [`${CLI_NAME} qr`]
+    })
   }
 
   if (t === 'reset') {
-    console.log(bold(`${CLI_NAME} reset`) + gray(' — unlink WhatsApp and request a new QR'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} reset [--yes]`)
-    console.log('')
-    console.log('Stops the agent, moves the current session aside and starts a fresh one.')
-    console.log('Options:')
-    console.log('  --yes      Do not ask for confirmation')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} reset — unlink WhatsApp and request a new QR`,
+      description: [
+        'Stop the agent, move the current WhatsApp session aside as a backup and start with a fresh session so a new QR code is generated.'
+      ],
+      usage: [`${CLI_NAME} reset [--yes]`],
+      flags: [['-y, --yes', 'Do not ask for confirmation']]
+    })
   }
 
   if (t === 'terminal') {
-    console.log(bold(`${CLI_NAME} terminal`) + gray(' — chat with the agent in the terminal'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} terminal`)
-    console.log('')
-    console.log('Connects to the running agent over the local socket.')
-    console.log('Commands inside the chat: /help, /tasks, /notice <text>, /ai, /quit')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} terminal — chat with the agent in the terminal`,
+      description: [
+        'Connect to the running agent over its local socket (named pipe on Windows).'
+      ],
+      usage: [`${CLI_NAME} terminal`],
+      commands: [
+        ['/help', 'Show help inside the terminal chat'],
+        ['/tasks', 'List active tasks'],
+        ['/notice <text>', 'Send a test notice to your own chat'],
+        ['/ai', 'Show detected AI services'],
+        ['/quit', 'Close the terminal chat']
+      ]
+    })
   }
 
   if (t === 'ai') {
-    console.log(bold(`${CLI_NAME} ai`) + gray(' — AI providers'))
-    console.log('')
-    console.log(`  ${CLI_NAME} ai                  List detected providers`)
-    console.log(`  ${CLI_NAME} ai auto             Return to automatic mode`)
-    console.log(`  ${CLI_NAME} ai set <id> [opts]  Pin a provider`)
-    console.log('      --model <model> --url <url> --api-key <key>')
-    console.log(`  ${CLI_NAME} ai test [text]      Test the current provider`)
-    console.log('')
-    console.log('Providers: ' + [...knownProviders()].join(', '))
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} ai — AI providers`,
+      description: [
+        'List detected AI services and choose which provider the agent uses.',
+        '',
+        `Known providers: ${[...knownProviders()].join(', ')}.`
+      ],
+      usage: [`${CLI_NAME} ai [action]`],
+      flags: [
+        ['--model <model>', 'Model to use (with set)'],
+        ['--url <url>', 'Custom endpoint URL (with set)'],
+        ['--api-key <key>', 'API key (with set)']
+      ],
+      commands: [
+        ['list, detect', 'List the configured mode and detected providers (default)'],
+        ['auto', 'Return to automatic provider selection'],
+        ['set <provider>', 'Pin a provider (uses --model, --url and --api-key)'],
+        ['test [text]', 'Test the current provider with a prompt']
+      ]
+    })
   }
 
   if (t === 'config') {
-    console.log(bold(`${CLI_NAME} config`) + gray(' — configuration'))
-    console.log('')
-    console.log(`  ${CLI_NAME} config [show] [--raw]      Show the configuration`)
-    console.log(`  ${CLI_NAME} config path              Configuration file path`)
-    console.log(`  ${CLI_NAME} config get <key>         Read a value (e.g. provider)`)
-    console.log(`  ${CLI_NAME} config set <key> <value>`)
-    console.log(`  ${CLI_NAME} config unset <key>`)
-    console.log(`  ${CLI_NAME} config reset [--yes]`)
-    console.log(`  ${CLI_NAME} config edit              Open the file in your editor`)
-    console.log('')
-    console.log(
-      gray(
-        'Keys: provider, model, url, apiKey, browserPath, fallback, timeoutMs,\n' +
-          'providers.<id>.model, providers.<id>.url, providers.<id>.apiKey'
-      )
-    )
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} config — configuration`,
+      description: [
+        'View or edit the JSON configuration file. Secret values are masked by default.',
+        '',
+        'Keys: provider, model, url, apiKey, browserPath, fallback, timeoutMs, providers.<id>.model, providers.<id>.url, providers.<id>.apiKey.'
+      ],
+      usage: [`${CLI_NAME} config [action]`],
+      flags: [
+        ['--raw', 'Show secrets without masking (with show)'],
+        ['-y, --yes', 'Do not ask for confirmation (with reset)']
+      ],
+      commands: [
+        ['show', 'Show the configuration (secrets masked by default)'],
+        ['path', 'Print the configuration file path'],
+        ['get <key>', 'Read a value using dot notation'],
+        ['set <key> <value>', 'Write a value'],
+        ['unset <key>', 'Remove a key'],
+        ['reset', 'Restore default values'],
+        ['edit', 'Open the file in your editor and validate the JSON']
+      ]
+    })
   }
 
   if (t === 'tasks') {
-    console.log(bold(`${CLI_NAME} tasks`) + gray(' — saved agent tasks'))
-    console.log('')
-    console.log(`  ${CLI_NAME} tasks [list]          List active tasks`)
-    console.log(`  ${CLI_NAME} tasks remove <id>     Remove a task by id`)
-    console.log(`  ${CLI_NAME} tasks clear [--yes]   Delete all tasks`)
-    console.log('')
-    console.log(
-      gray(
-        'Task types: watch_chat (notify on every message), notify_person (notify when a person writes),\n' +
-          'auto_reply (reply automatically in a chat).'
-      )
-    )
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} tasks — saved agent tasks`,
+      description: [
+        'List, remove or clear tasks stored in tasks.json.',
+        '',
+        'Task types: watch_chat (notify on every message), notify_person (notify when a person writes), auto_reply (reply automatically in a chat).'
+      ],
+      usage: [`${CLI_NAME} tasks [action]`],
+      flags: [['-y, --yes', 'Do not ask for confirmation (with clear)']],
+      commands: [
+        ['list', 'List active tasks (default)'],
+        ['remove <id>', 'Remove a task by id'],
+        ['clear', 'Delete all saved tasks']
+      ]
+    })
   }
 
   if (t === 'autostart') {
-    console.log(bold(`${CLI_NAME} autostart`) + gray(' — manage start at login'))
-    console.log('')
-    console.log(`  ${CLI_NAME} autostart [status]   Show auto-start status`)
-    console.log(`  ${CLI_NAME} autostart on        Enable auto-start`)
-    console.log(`  ${CLI_NAME} autostart off       Disable auto-start`)
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} autostart — manage start at login`,
+      description: [
+        'Show, enable or disable start at login (systemd user, launchd, Windows Startup folder or XDG autostart).'
+      ],
+      usage: [`${CLI_NAME} autostart [action]`],
+      commands: [
+        ['status', 'Show auto-start status (default)'],
+        ['on', 'Enable auto-start'],
+        ['off', 'Disable auto-start']
+      ]
+    })
   }
 
   if (t === 'doctor') {
-    console.log(bold(`${CLI_NAME} doctor`) + gray(' — full diagnostics'))
-    console.log('')
-    console.log('Checks Node, platform, service manager, dependencies, browser,')
-    console.log('configuration, detected AI, service, WhatsApp and permissions.')
-    console.log('')
-    console.log('Options: --json')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} doctor — full diagnostics`,
+      description: [
+        'Check Node.js, platform, service manager, dependencies, browser, configuration, detected AI, service, WhatsApp session, data folder permissions, launcher and log.'
+      ],
+      usage: [`${CLI_NAME} doctor [--json]`],
+      flags: [['--json', 'Machine-readable JSON output']]
+    })
   }
 
   if (t === 'man') {
-    console.log(bold(`${CLI_NAME} man`) + gray(' — open the manual page'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} man [--path]`)
-    console.log('')
-    console.log('Opens the installed man page (man/whatsapp-agent.1) with man(1).')
-    console.log('Options:')
-    console.log('  --path     Print the man page source path instead')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} man — open the manual page`,
+      description: [
+        'Open the installed manual page (man/whatsapp-agent.1) with man(1). Falls back to CLI help if man is unavailable.'
+      ],
+      usage: [`${CLI_NAME} man [--path]`],
+      flags: [['--path', 'Print the man page source path instead']]
+    })
   }
 
   if (t === 'completions') {
-    console.log(bold(`${CLI_NAME} completions`) + gray(' — shell completion scripts'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} completions <shell>`)
-    console.log('')
-    console.log('Shells: bash, zsh, fish, powershell')
-    console.log('')
-    console.log('Examples:')
-    console.log(`  ${CLI_NAME} completions bash >> ~/.bashrc`)
-    console.log(`  ${CLI_NAME} completions zsh > ~/.zfunc/_whatsapp-agent`)
-    console.log(`  ${CLI_NAME} completions fish > ~/.config/fish/completions/${CLI_NAME}.fish`)
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} completions — shell completion scripts`,
+      description: [
+        'Print a shell completion script to stdout for bash, zsh, fish or powershell. Redirect it to your shell completion file (see docs/CLI.md for examples).'
+      ],
+      usage: [`${CLI_NAME} completions <shell>`],
+      commands: [
+        ['bash', 'Print a Bash completion script'],
+        ['zsh', 'Print a Zsh completion script'],
+        ['fish', 'Print a Fish completion script'],
+        ['powershell', 'Print a PowerShell completion script']
+      ]
+    })
   }
 
   if (t === 'version') {
-    console.log(bold(`${CLI_NAME} version`) + gray(' — show the installed version'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} version (also: -v, --version)`)
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} version — show the installed version`,
+      description: ['Show the installed version (also -v and --version).'],
+      usage: [`${CLI_NAME} version`]
+    })
   }
 
   if (t === 'help') {
-    console.log(bold(`${CLI_NAME} help`) + gray(' — show help'))
-    console.log('')
-    console.log(`Usage: ${CLI_NAME} help [command]`)
-    console.log(`       ${CLI_NAME} <command> -h | --help`)
-    console.log('')
-    console.log('Every command has its own help page.')
-    return 0
+    return renderHelp({
+      title: `${CLI_NAME} help — show help`,
+      description: [
+        'Show general help or help for one specific command. Every command has its own help page.'
+      ],
+      usage: [
+        `${CLI_NAME} help [command]`,
+        `${CLI_NAME} <command> -h | --help`
+      ]
+    })
   }
 
-  console.log(`${bold(CLI_NAME)} ${gray('v' + packageVersion())}`)
-  console.log('')
-  console.log(`Usage: ${CLI_NAME} <command> [options]`)
-  console.log('')
-  console.log(bold('Service:'))
-  console.log('  install       Install/update everything (dependencies, AI, browser, service, launcher, man page)')
-  console.log('  uninstall     Remove the service and launcher (--purge deletes data, --yes skips prompts)')
-  console.log('  on / off      Start / stop the agent')
-  console.log('  restart       Restart the agent')
-  console.log('  status        Service, detected AI, session and tasks status (--json)')
-  console.log('  autostart     Start at login: status | on | off')
-  console.log('  logs          Show recent logs (-f follow, -n <lines>, --clear empty)')
-  console.log('  qr            Show the WhatsApp QR code if linking is pending')
-  console.log('  reset         Unlink WhatsApp and request a new QR code (--yes)')
-  console.log('  terminal      Open the agent chat in the terminal')
-  console.log('')
-  console.log(bold('AI and data:'))
-  console.log('  ai            List detected AI services')
-  console.log('  ai auto       Detect the best provider automatically')
-  console.log('  ai set <id>   Pin a provider (ollama, openai, anthropic, gemini, groq, ...)')
-  console.log('  ai test       Test the connection to the current provider')
-  console.log('  config        View/edit configuration')
-  console.log('  tasks         List, remove or clear saved tasks')
-  console.log('')
-  console.log(bold('Diagnostics and utilities:'))
-  console.log('  doctor        Full environment diagnostics (--json)')
-  console.log('  man           Open the manual page')
-  console.log('  completions   Generate shell completions for bash, zsh, fish or powershell')
-  console.log('  version       Show the version')
-  console.log('  help          Show this help (or: help install|ai|config|doctor|...)')
-  console.log('')
-  console.log(bold('Per-command help:'))
-  console.log(gray(`  ${CLI_NAME} <command> -h    or    ${CLI_NAME} help <command>`))
-  console.log('')
-  console.log(bold('Platforms:'))
-  console.log(
-    gray(
-      '  Linux: user systemd service (fallback: detached background process)\n' +
-        '  macOS: launchd (LaunchAgent)\n' +
-        '  Windows: background process + Startup folder auto-start'
-    )
-  )
-  console.log('')
-  console.log(
-    gray(
-      'Environment: WA_AGENT_CONFIG, WA_AGENT_CONFIG_DIR, WA_AGENT_DATA_DIR,\n' +
-        'WA_AGENT_SOCKET, WA_AGENT_SERVICE_MANAGER, NO_COLOR'
-    )
-  )
-  return 0
+  return renderHelp({
+    title: `${CLI_NAME} ${gray('v' + packageVersion())}`,
+    description: ['Unknown help topic.'],
+    usage: [`${CLI_NAME} help [command]`]
+  })
 }
 
 // ---------------------------------------------------------------------------
