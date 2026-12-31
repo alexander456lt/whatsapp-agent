@@ -892,7 +892,7 @@ function createAIClient({
       } else {
         const detail = lastDetectionError ? ` (${lastDetectionError.message})` : ''
         logger.error(
-          `⚠️ No AI service detected${detail}. Will retry when messages arrive. Configure one with: whatsapp-agent install`
+          `⚠️ No AI service detected${detail}. Will retry when messages arrive. Configure one with: whatsapp-agent update`
         )
       }
     }

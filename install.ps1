@@ -26,12 +26,12 @@ Usage:
 
 Downloads the project into %LOCALAPPDATA%\whatsapp-agent when run outside a
 repository checkout, or uses the current checkout in place, then runs
-"node cli.js install" with the remaining options.
+"node cli.js update" with the remaining options.
 
 Options:
   -h, --help        Show this help and exit
 
-All other options are passed to "whatsapp-agent install":
+All other options are passed to "whatsapp-agent update":
   --provider <id>   AI provider (auto, ollama, openai, anthropic, ...)
   --model <name>    Model to use
   --url <url>       Custom Ollama or OpenAI-compatible endpoint
@@ -122,5 +122,5 @@ if (-not $Project) {
 }
 
 Set-Location $Project
-& node cli.js install @InstallArgs
+& node cli.js update @InstallArgs
 exit $LASTEXITCODE

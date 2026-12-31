@@ -1,4 +1,4 @@
-# Example systemd unit. The installer (`whatsapp-agent install`) generates the
+# Example systemd unit. The installer (`whatsapp-agent update`) generates the
 # real unit automatically at ~/.config/systemd/user/whatsapp-agent.service with
 # your absolute paths. This file is for reference only.
 #

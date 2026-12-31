@@ -28,13 +28,18 @@ The format follows a simplified version of
   sessions are preserved.
 - Documentation, tests, installers, examples, issue templates and package
   metadata translated to English.
+- `install` command replaced by `update`, with `upgrade` as an alias.
+- Removed the `man` and `help` CLI commands. Command help remains available
+  through `<command> -h` / `--help`; the manual page is still installed and
+  can be opened with `man whatsapp-agent`.
+- Help output uses `DESCRIPTION`, `USAGE`, `GLOBAL FLAGS` and `COMMANDS`
+  sections.
 
 ### Added
 
-- Per-command help: `whatsapp-agent <command> -h` / `--help` and
-  `whatsapp-agent help <command>`.
-- `man` command and a roff manual page (`man/whatsapp-agent.1`), installed to
-  `~/.local/share/man/man1/whatsapp-agent.1` by `install` and removed by
+- Per-command help: `whatsapp-agent <command> -h` / `--help`.
+- A roff manual page (`man/whatsapp-agent.1`), installed to
+  `~/.local/share/man/man1/whatsapp-agent.1` by `update` and removed by
   `uninstall`.
 - Ready-to-publish GitHub project files: README, `docs/CLI.md`,
   `docs/PLATFORMS.md`, `docs/AI_PROVIDERS.md`, CONTRIBUTING, SECURITY,

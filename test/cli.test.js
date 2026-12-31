@@ -68,29 +68,31 @@ test('--version and --help work, and every command has its own -h help', (t) => 
 
   const help = runCli(['--help'], env)
   assert.equal(help.status, 0)
-  for (const section of ['DESCRIPTION', 'USAGE', 'FLAGS', 'GLOBAL FLAGS', 'COMMANDS']) {
+  for (const section of ['DESCRIPTION', 'USAGE', 'GLOBAL FLAGS', 'COMMANDS']) {
     assert.match(help.stdout, new RegExp(`^${section}$`, 'm'))
   }
-  for (const cmd of ['install', 'uninstall', 'doctor', 'config', 'autostart', 'tasks', 'man', 'reset']) {
+  assert.doesNotMatch(help.stdout, /^FLAGS$/m)
+  assert.doesNotMatch(help.stdout, /No command-specific flags\./)
+  assert.doesNotMatch(help.stdout, /^\s+(install|man|help)\s{2,}/m)
+  for (const cmd of ['update', 'upgrade', 'uninstall', 'doctor', 'config', 'autostart', 'tasks', 'reset']) {
     assert.match(help.stdout, new RegExp(cmd))
   }
 
-  const helpInstall = runCli(['help', 'install'], env)
-  assert.equal(helpInstall.status, 0)
-  assert.match(helpInstall.stdout, /--provider/)
-  assert.match(helpInstall.stdout, /--no-autostart/)
+  const updateFlag = runCli(['update', '-h'], env)
+  assert.equal(updateFlag.status, 0)
+  assert.match(updateFlag.stdout, /whatsapp-agent update/)
+  assert.match(updateFlag.stdout, /whatsapp-agent upgrade \[options\]/)
+  assert.doesNotMatch(updateFlag.stdout, /whatsapp-agent <command>/)
 
-  const installFlag = runCli(['install', '-h'], env)
-  assert.equal(installFlag.status, 0)
-  assert.match(installFlag.stdout, /whatsapp-agent install/)
-  assert.match(installFlag.stdout, /--no-start/)
-  assert.doesNotMatch(installFlag.stdout, /Usage: whatsapp-agent <command>/)
+  const upgradeFlag = runCli(['upgrade', '-h'], env)
+  assert.equal(upgradeFlag.status, 0)
+  assert.match(upgradeFlag.stdout, /whatsapp-agent update/)
+  assert.match(upgradeFlag.stdout, /whatsapp-agent upgrade \[options\]/)
 
   const logsFlag = runCli(['logs', '--help'], env)
   assert.equal(logsFlag.status, 0)
-  assert.match(logsFlag.stdout, /--follow/)
   assert.match(logsFlag.stdout, /whatsapp-agent logs/)
-  assert.doesNotMatch(logsFlag.stdout, /Usage: whatsapp-agent <command>/)
+  assert.doesNotMatch(logsFlag.stdout, /whatsapp-agent <command>/)
 
   const statusFlag = runCli(['status', '-h'], env)
   assert.equal(statusFlag.status, 0)
@@ -102,27 +104,10 @@ test('--version and --help work, and every command has its own -h help', (t) => 
   assert.match(versionFlag.stdout, /whatsapp-agent version/)
   assert.doesNotMatch(versionFlag.stdout, /^whatsapp-agent \d/m)
 
-  const helpFlag = runCli(['help', '-h'], env)
-  assert.equal(helpFlag.status, 0)
-  assert.match(helpFlag.stdout, /whatsapp-agent help/)
-})
-
-test('man command exposes the generated manual page', (t) => {
-  const { env } = createEnv(t)
-  const source = runCli(['man', '--path'], env)
-  assert.equal(source.status, 0, source.stderr)
-  const manFile = source.stdout.trim()
-  assert.equal(manFile, path.join(ROOT, 'man', 'whatsapp-agent.1'))
-  assert.ok(fs.existsSync(manFile))
-  const content = fs.readFileSync(manFile, 'utf8')
-  assert.match(content, /^\.TH WHATSAPP-AGENT 1/m)
-  assert.match(content, /whatsapp-agent install/)
-
-  const help = runCli(['man', '-h'], env)
-  assert.equal(help.status, 0)
-  assert.match(help.stdout, /USAGE\n\s+whatsapp-agent man/)
-  for (const section of ['DESCRIPTION', 'USAGE', 'FLAGS', 'GLOBAL FLAGS', 'COMMANDS']) {
-    assert.match(help.stdout, new RegExp(`^${section}$`, 'm'))
+  for (const removed of ['install', 'man', 'help']) {
+    const r = runCli([removed], env)
+    assert.equal(r.status, 1)
+    assert.match(r.stdout + r.stderr, /Unknown command/)
   }
 })
 
@@ -248,6 +233,8 @@ test('completions generates scripts for bash, zsh, fish and powershell', (t) => 
   const bash = runCli(['completions', 'bash'], env)
   assert.equal(bash.status, 0)
   assert.match(bash.stdout, /complete -F _whatsapp_agent_completions/)
+  assert.match(bash.stdout, /update upgrade uninstall/)
+  assert.doesNotMatch(bash.stdout, /\binstall\b/)
 
   const zsh = runCli(['completions', 'zsh'], env)
   assert.equal(zsh.status, 0)

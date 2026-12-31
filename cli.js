@@ -3,8 +3,8 @@
 
 // WhatsApp Agent CLI (Linux, macOS and Windows).
 // Commands:
-//   install, uninstall, on, off, restart, status, logs, qr, reset, terminal
-//   ai, config, tasks, autostart, doctor, man, completions, version, help
+//   update (alias: upgrade), uninstall, on, off, restart, status, logs, qr,
+//   reset, terminal, ai, config, tasks, autostart, doctor, completions, version
 
 const fs = require('fs')
 const os = require('os')
@@ -559,7 +559,7 @@ async function installOllama(interactive) {
       if (r.ok) return true
     }
     console.log(
-      gray('Download Ollama for macOS from https://ollama.com/download/mac and run install again.')
+      gray('Download Ollama for macOS from https://ollama.com/download/mac and run update again.')
     )
     return false
   }
@@ -581,7 +581,7 @@ async function installOllama(interactive) {
       if (r.ok) return true
     }
     console.log(
-      gray('Download Ollama for Windows from https://ollama.com/download/windows and run install again.')
+      gray('Download Ollama for Windows from https://ollama.com/download/windows and run update again.')
     )
     return false
   }
@@ -646,7 +646,7 @@ async function tryPrepareAI({ config, options, interactive, yes }) {
 }
 
 // ---------------------------------------------------------------------------
-// install
+// update
 // ---------------------------------------------------------------------------
 
 function ensureLinger() {
@@ -680,12 +680,12 @@ function ensureLinger() {
   return false
 }
 
-async function cmdInstall(options) {
+async function cmdUpdate(options) {
   const yes = Boolean(options.yes)
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
   const backend = getBackend()
 
-  console.log(bold('🤖 WhatsApp Agent installation') + gray(` v${packageVersion()}`))
+  console.log(bold('🤖 WhatsApp Agent setup') + gray(` v${packageVersion()}`))
   console.log(gray(`Project: ${PROJECT_DIR}`))
   console.log(gray(`System: ${process.platform} ${process.arch} · Manager: ${backend.name}`))
 
@@ -798,9 +798,9 @@ async function cmdInstall(options) {
     console.log(
       gray(
         '   You can configure one on the fly with environment variables, for example:\n' +
-          '     OPENAI_API_KEY=... whatsapp-agent install --provider openai\n' +
-          '     GROQ_API_KEY=... whatsapp-agent install --provider groq\n' +
-          '     whatsapp-agent install --provider openai-compatible --url http://127.0.0.1:1234/v1 --model <model>'
+          '     OPENAI_API_KEY=... whatsapp-agent update --provider openai\n' +
+          '     GROQ_API_KEY=... whatsapp-agent update --provider groq\n' +
+          '     whatsapp-agent update --provider openai-compatible --url http://127.0.0.1:1234/v1 --model <model>'
       )
     )
   }
@@ -1011,7 +1011,7 @@ async function cmdInstall(options) {
   }
 
   console.log('')
-  console.log(bold('✅ Installation complete.'))
+  console.log(bold('✅ Setup complete.'))
   console.log('Useful commands:')
   console.log(`  ${CLI_NAME} status    ${gray('service and AI status')}`)
   console.log(`  ${CLI_NAME} on|off    ${gray('turn the agent on / off')}`)
@@ -1021,7 +1021,6 @@ async function cmdInstall(options) {
   console.log(`  ${CLI_NAME} terminal  ${gray('talk to the agent from the terminal')}`)
   console.log(`  ${CLI_NAME} ai        ${gray('view / change the AI provider')}`)
   console.log(`  ${CLI_NAME} doctor    ${gray('full diagnostics')}`)
-  console.log(`  ${CLI_NAME} man       ${gray('open the manual page')}`)
   console.log('')
   console.log(
     gray(
@@ -1040,7 +1039,7 @@ function requireInstalled() {
   if (backend.status().installed) return true
   console.log(red('❌ The agent is not installed.'))
   console.log(
-    `   Run: ${bold(`${CLI_NAME} install`)} (or: node cli.js install)`
+    `   Run: ${bold(`${CLI_NAME} update`)} (or: node cli.js update)`
   )
   return false
 }
@@ -1166,7 +1165,7 @@ async function cmdStatus(options) {
   console.log('')
   if (!installed) {
     console.log(
-      `${bold('Service')}    ${yellow('not installed')} ${gray(`(run: ${CLI_NAME} install)`)}`
+      `${bold('Service')}    ${yellow('not installed')} ${gray(`(run: ${CLI_NAME} update)`)}`
     )
   } else {
     const icon = active
@@ -1338,7 +1337,7 @@ async function cmdLogs(options) {
 }
 
 // ---------------------------------------------------------------------------
-// qr / reset / terminal / man
+// qr / reset / terminal
 // ---------------------------------------------------------------------------
 
 function cmdQr() {
@@ -1430,30 +1429,6 @@ function cmdTerminal() {
     { inherit: true, cwd: PROJECT_DIR }
   )
   return r.ok ? 0 : r.status || 1
-}
-
-function cmdMan(options) {
-  if (options.path) {
-    console.log(manPageSource())
-    return 0
-  }
-  const source = manPageSource()
-  const file = fs.existsSync(source) ? source : installedManPage()
-  const man = findInPath('man')
-  if (man && file && fs.existsSync(file)) {
-    const r = run(man, ['-l', file], { inherit: true })
-    if (r.ok) return 0
-  }
-  if (man) {
-    const r = run(man, [CLI_NAME], { inherit: true })
-    if (r.ok) return 0
-  }
-  showHelp('')
-  console.log('')
-  console.log(
-    gray('Could not open the man page (man is not available). Showing CLI help instead.')
-  )
-  return 0
 }
 
 // ---------------------------------------------------------------------------
@@ -1672,7 +1647,7 @@ async function cmdConfig(rest, options) {
     if (!fs.existsSync(CONFIG_PATH)) {
       console.log('')
       console.log(
-        gray(`(The file does not exist yet; it will be created by: ${CLI_NAME} install)`)
+        gray(`(The file does not exist yet; it will be created by: ${CLI_NAME} update)`)
       )
     }
     return 0
@@ -1998,7 +1973,7 @@ async function cmdDoctor(options) {
     add(
       'error',
       `Missing Node dependencies: ${missing.join(', ')}`,
-      `Run: ${CLI_NAME} install --force`
+      `Run: ${CLI_NAME} update --force`
     )
   } else {
     add('ok', 'Node dependencies installed')
@@ -2012,7 +1987,7 @@ async function cmdDoctor(options) {
     add(
       'warn',
       'No system browser detected',
-      "Puppeteer's bundled browser will be used if downloaded; otherwise install Chromium/Chrome and run install."
+      "Puppeteer's bundled browser will be used if downloaded; otherwise install Chromium/Chrome and run update."
     )
   }
 
@@ -2020,7 +1995,7 @@ async function cmdDoctor(options) {
     add(
       'warn',
       'No configuration file',
-      `It will be created by: ${CLI_NAME} install`
+      `It will be created by: ${CLI_NAME} update`
     )
   } else {
     try {
@@ -2063,7 +2038,7 @@ async function cmdDoctor(options) {
     add(
       'warn',
       'No AI service detected',
-      `Start Ollama, configure a cloud key or run: ${CLI_NAME} install`
+      `Start Ollama, configure a cloud key or run: ${CLI_NAME} update`
     )
   }
 
@@ -2072,7 +2047,7 @@ async function cmdDoctor(options) {
     add(
       'warn',
       'Service not installed',
-      `Run: ${CLI_NAME} install`
+      `Run: ${CLI_NAME} update`
     )
   } else if (status.active) {
     add(
@@ -2126,7 +2101,7 @@ async function cmdDoctor(options) {
       )
     }
   } else {
-    add('warn', 'Launcher not installed', `Run: ${CLI_NAME} install`)
+    add('warn', 'Launcher not installed', `Run: ${CLI_NAME} update`)
   }
 
   if (fs.existsSync(LOG_PATH)) {
@@ -2189,7 +2164,8 @@ async function cmdDoctor(options) {
 function cmdCompletions(rest) {
   const shell = (rest[0] || '').toLowerCase()
   const commands = [
-    'install',
+    'update',
+    'upgrade',
     'uninstall',
     'on',
     'off',
@@ -2204,10 +2180,8 @@ function cmdCompletions(rest) {
     'tasks',
     'autostart',
     'doctor',
-    'man',
     'completions',
-    'version',
-    'help'
+    'version'
   ]
   const list = commands.join(' ')
   if (shell === 'bash') {
@@ -2435,13 +2409,7 @@ function helpRows(rows) {
   }
 }
 
-function renderHelp({
-  title,
-  description,
-  usage,
-  flags = [],
-  commands = []
-}) {
+function renderHelp({ title, description, usage, commands = [] }) {
   console.log(bold(title))
   console.log('')
   console.log(bold('DESCRIPTION'))
@@ -2457,10 +2425,6 @@ function renderHelp({
   console.log('')
   console.log(bold('USAGE'))
   for (const line of usage) console.log(`  ${line}`)
-  console.log('')
-  console.log(bold('FLAGS'))
-  if (flags.length) helpRows(flags)
-  else console.log(gray('  No command-specific flags.'))
   console.log('')
   console.log(bold('GLOBAL FLAGS'))
   helpRows(GLOBAL_FLAGS)
@@ -2480,11 +2444,11 @@ function showHelp(topic) {
       description: [
         'Personal WhatsApp AI agent with automatic provider detection (Ollama, OpenAI-compatible servers and cloud providers). Cross-platform: Linux, macOS and Windows.',
         '',
-        'Run "whatsapp-agent <command> -h" or "whatsapp-agent help <command>" for command-specific help.'
+        'Run "whatsapp-agent <command> -h" or "whatsapp-agent <command> --help" for command-specific help.'
       ],
       usage: [`${CLI_NAME} <command> [options]`],
       commands: [
-        ['install', 'Install or update everything (dependencies, browser, AI, service, launcher, man page)'],
+        ['update, upgrade', 'Set up or update everything (dependencies, browser, AI, service, launcher, man page)'],
         ['uninstall', 'Remove the service, launcher and man page (--purge deletes data)'],
         ['on', 'Start the agent service'],
         ['off', 'Stop the agent service'],
@@ -2499,19 +2463,19 @@ function showHelp(topic) {
         ['config', 'View or edit the configuration: show | path | get | set | unset | reset | edit'],
         ['tasks', 'List, remove or clear saved tasks: list | remove | clear'],
         ['doctor', 'Run full environment diagnostics (--json)'],
-        ['man', 'Open the manual page (--path prints the source path)'],
         ['completions', 'Generate shell completions: bash | zsh | fish | powershell'],
-        ['version', 'Show the installed version'],
-        ['help', 'Show general help or help for one command']
+        ['version', 'Show the installed version']
       ]
     })
   }
 
-  if (t === 'install') {
+  if (t === 'update' || t === 'upgrade') {
     return renderHelp({
-      title: `${CLI_NAME} install — install or update everything`,
+      title: `${CLI_NAME} update — set up or update everything`,
       description: [
-        'Install or update everything: browser check, Node dependencies, AI provider detection, configuration, platform service, terminal launcher, man page and optional startup.',
+        'Set up or update everything: browser check, Node dependencies, AI provider detection, configuration, platform service, terminal launcher, man page and optional startup.',
+        '',
+        '"upgrade" is an alias for "update".',
         '',
         'Cloud provider keys can be passed with --api-key or set in the environment: OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY/GOOGLE_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, MISTRAL_API_KEY, TOGETHER_API_KEY, XAI_API_KEY, CEREBRAS_API_KEY, FIREWORKS_API_KEY, DEEPINFRA_API_KEY, or AI_URL + AI_API_KEY + AI_MODEL.',
         '',
@@ -2519,17 +2483,9 @@ function showHelp(topic) {
         '',
         'Automatically detected local servers: Ollama (11434/11435), LM Studio (1234), llama.cpp/LocalAI (8080), vLLM (8000), Jan (1337).'
       ],
-      usage: [`${CLI_NAME} install [options]`],
-      flags: [
-        ['--provider <id>', 'AI provider id or auto (default: auto)'],
-        ['--model <name>', 'Model to use'],
-        ['--url <url>', 'Custom endpoint (Ollama or OpenAI-compatible)'],
-        ['--api-key <key>', 'API key for the provider'],
-        ['--browser <path>', 'Browser executable for WhatsApp Web'],
-        ['--no-start', 'Configure without starting the service'],
-        ['--no-autostart', 'Do not register system auto-start'],
-        ['--force', 'Reinstall Node dependencies'],
-        ['-y, --yes', 'Do not ask questions (unattended mode)']
+      usage: [
+        `${CLI_NAME} update [options]`,
+        `${CLI_NAME} upgrade [options]`
       ]
     })
   }
@@ -2540,11 +2496,7 @@ function showHelp(topic) {
       description: [
         'Stop and remove the service, terminal launcher and man page. The project folder and user data are kept unless --purge is given.'
       ],
-      usage: [`${CLI_NAME} uninstall [options]`],
-      flags: [
-        ['-y, --yes', 'Do not ask for confirmation'],
-        ['--purge', 'Also delete configuration, WhatsApp session, tasks, QR codes, PID and logs']
-      ]
+      usage: [`${CLI_NAME} uninstall [options]`]
     })
   }
 
@@ -2585,8 +2537,7 @@ function showHelp(topic) {
         'Show service state, detected AI provider, WhatsApp session state, active tasks, configuration path and log path.',
         'Exit codes: 0 when the service is active; 3 when inactive or not installed.'
       ],
-      usage: [`${CLI_NAME} status [--json]`],
-      flags: [['--json', 'Machine-readable JSON output']]
+      usage: [`${CLI_NAME} status [--json]`]
     })
   }
 
@@ -2596,12 +2547,7 @@ function showHelp(topic) {
       description: [
         'Show recent agent log lines, follow the log live or empty the log file.'
       ],
-      usage: [`${CLI_NAME} logs [options]`],
-      flags: [
-        ['-f, --follow', 'Follow the log live'],
-        ['-n, --lines <n>', 'Number of lines to show (default: 80)'],
-        ['--clear', 'Empty the log file']
-      ]
+      usage: [`${CLI_NAME} logs [options]`]
     })
   }
 
@@ -2621,8 +2567,7 @@ function showHelp(topic) {
       description: [
         'Stop the agent, move the current WhatsApp session aside as a backup and start with a fresh session so a new QR code is generated.'
       ],
-      usage: [`${CLI_NAME} reset [--yes]`],
-      flags: [['-y, --yes', 'Do not ask for confirmation']]
+      usage: [`${CLI_NAME} reset [--yes]`]
     })
   }
 
@@ -2652,11 +2597,6 @@ function showHelp(topic) {
         `Known providers: ${[...knownProviders()].join(', ')}.`
       ],
       usage: [`${CLI_NAME} ai [action]`],
-      flags: [
-        ['--model <model>', 'Model to use (with set)'],
-        ['--url <url>', 'Custom endpoint URL (with set)'],
-        ['--api-key <key>', 'API key (with set)']
-      ],
       commands: [
         ['list, detect', 'List the configured mode and detected providers (default)'],
         ['auto', 'Return to automatic provider selection'],
@@ -2675,10 +2615,6 @@ function showHelp(topic) {
         'Keys: provider, model, url, apiKey, browserPath, fallback, timeoutMs, providers.<id>.model, providers.<id>.url, providers.<id>.apiKey.'
       ],
       usage: [`${CLI_NAME} config [action]`],
-      flags: [
-        ['--raw', 'Show secrets without masking (with show)'],
-        ['-y, --yes', 'Do not ask for confirmation (with reset)']
-      ],
       commands: [
         ['show', 'Show the configuration (secrets masked by default)'],
         ['path', 'Print the configuration file path'],
@@ -2700,7 +2636,6 @@ function showHelp(topic) {
         'Task types: watch_chat (notify on every message), notify_person (notify when a person writes), auto_reply (reply automatically in a chat).'
       ],
       usage: [`${CLI_NAME} tasks [action]`],
-      flags: [['-y, --yes', 'Do not ask for confirmation (with clear)']],
       commands: [
         ['list', 'List active tasks (default)'],
         ['remove <id>', 'Remove a task by id'],
@@ -2730,19 +2665,7 @@ function showHelp(topic) {
       description: [
         'Check Node.js, platform, service manager, dependencies, browser, configuration, detected AI, service, WhatsApp session, data folder permissions, launcher and log.'
       ],
-      usage: [`${CLI_NAME} doctor [--json]`],
-      flags: [['--json', 'Machine-readable JSON output']]
-    })
-  }
-
-  if (t === 'man') {
-    return renderHelp({
-      title: `${CLI_NAME} man — open the manual page`,
-      description: [
-        'Open the installed manual page (man/whatsapp-agent.1) with man(1). Falls back to CLI help if man is unavailable.'
-      ],
-      usage: [`${CLI_NAME} man [--path]`],
-      flags: [['--path', 'Print the man page source path instead']]
+      usage: [`${CLI_NAME} doctor [--json]`]
     })
   }
 
@@ -2770,23 +2693,10 @@ function showHelp(topic) {
     })
   }
 
-  if (t === 'help') {
-    return renderHelp({
-      title: `${CLI_NAME} help — show help`,
-      description: [
-        'Show general help or help for one specific command. Every command has its own help page.'
-      ],
-      usage: [
-        `${CLI_NAME} help [command]`,
-        `${CLI_NAME} <command> -h | --help`
-      ]
-    })
-  }
-
   return renderHelp({
     title: `${CLI_NAME} ${gray('v' + packageVersion())}`,
     description: ['Unknown help topic.'],
-    usage: [`${CLI_NAME} help [command]`]
+    usage: [`${CLI_NAME} --help`]
   })
 }
 
@@ -2799,19 +2709,8 @@ async function main() {
   if (argv.includes('--no-color')) process.env.NO_COLOR = '1'
   const { command, rest, options } = normalizeArgs(argv)
 
-  if (
-    options.help ||
-    command === 'help' ||
-    command === '--help' ||
-    command === '-h'
-  ) {
-    const topic =
-      command === 'help'
-        ? options.help
-          ? 'help'
-          : rest[0] || ''
-        : command || ''
-    return showHelp(topic)
+  if (options.help || command === '--help' || command === '-h') {
+    return showHelp(command)
   }
 
   if (
@@ -2830,8 +2729,9 @@ async function main() {
   }
 
   switch (command) {
-    case 'install':
-      return cmdInstall(options)
+    case 'update':
+    case 'upgrade':
+      return cmdUpdate(options)
     case 'uninstall':
       return cmdUninstall(options)
     case 'on':
@@ -2863,13 +2763,9 @@ async function main() {
       return cmdAutostart(rest)
     case 'doctor':
       return cmdDoctor(options)
-    case 'man':
-      return cmdMan(options)
     case 'completions':
     case 'completion':
       return cmdCompletions(rest)
-    case 'help':
-      return showHelp(rest[0] || '')
     default:
       console.log(red(`❌ Unknown command: ${command}`))
       console.log(gray(`Run "${CLI_NAME} --help" to see the commands.`))

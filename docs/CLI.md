@@ -2,8 +2,7 @@
 
 Every command works through the installed launcher
 (`whatsapp-agent <command>`) or directly with `node cli.js <command>`.
-Each command supports `-h` / `--help` for its own help page, and
-`whatsapp-agent help <command>` shows the same page.
+Each command supports `-h` / `--help` for its own help page.
 
 ## Exit codes
 
@@ -18,11 +17,14 @@ mode (no TTY) commands that ask questions require `--yes` or fail.
 
 ## Service
 
-### `install`
+### `update` / `upgrade`
 
 ```
-whatsapp-agent install [options]
+whatsapp-agent update [options]
+whatsapp-agent upgrade [options]
 ```
+
+`upgrade` is an alias for `update`. It sets up or updates the agent.
 
 | Option | Description |
 |---|---|
@@ -36,7 +38,7 @@ whatsapp-agent install [options]
 | `--force` | Reinstall Node dependencies with `npm install`. |
 | `-y`, `--yes` | Do not ask questions (installs browser/Ollama/model if needed). |
 
-The installer keeps existing providers and keys in `config.json`, detects AI
+The update command keeps existing providers and keys in `config.json`, detects AI
 services and saves keys found in environment variables into
 `providers.<id>.apiKey` so the system service can use them. On Linux it moves
 old systemd drop-ins that set `OLLAMA_URL`/`OLLAMA_MODEL` aside by renaming
@@ -194,15 +196,6 @@ dependencies, invalid configuration or unwritable data folder).
 
 ## Utilities
 
-### `man`
-
-```
-whatsapp-agent man [--path]
-```
-
-Opens the manual page with `man(1)`. `--path` prints the source file path
-(`man/whatsapp-agent.1`). If `man` is unavailable, it falls back to CLI help.
-
 ### `completions`
 
 ```
@@ -218,11 +211,12 @@ whatsapp-agent completions fish > ~/.config/fish/completions/whatsapp-agent.fish
 whatsapp-agent completions powershell | Out-File -Append $PROFILE
 ```
 
-### `version` and `help`
+### `version`
 
-`whatsapp-agent --version` / `whatsapp-agent version`,
-`whatsapp-agent --help`, `whatsapp-agent <command> -h` and
-`whatsapp-agent help [command]`.
+`whatsapp-agent --version` / `whatsapp-agent version` show the installed
+version. General help is available with `whatsapp-agent --help` or `-h`, and
+each command has its own help page with `whatsapp-agent <command> -h` or
+`--help`.
 
 ## Environment variables
 

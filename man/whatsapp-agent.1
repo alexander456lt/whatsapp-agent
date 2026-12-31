@@ -20,14 +20,12 @@ Every command accepts
 .B -h
 or
 .B --help
-to show command-specific help, and
-.B whatsapp-agent help \fIcommand\fR
-does the same.
+to show command-specific help.
 .SH COMMANDS
 .SS Service
 .TP
-.B install \fR[\fIoptions\fR]
-Install or update everything: browser check, Node dependencies, AI provider
+.B update \fR[\fIoptions\fR] (alias: \fBupgrade\fR)
+Set up or update everything: browser check, Node dependencies, AI provider
 detection, configuration, platform service, terminal launcher, man page and
 optional startup. Options:
 .BR --provider " " \fIid\fR,
@@ -103,22 +101,12 @@ Check Node.js, platform, service manager, dependencies, browser,
 configuration, AI detection, service, WhatsApp session, data folder
 permissions, launcher and log.
 .TP
-.B man \fR[\fB--path\fR]
-Open this manual page with
-.BR man (1).
-With
-.B --path
-print the source file path instead.
-.TP
 .B completions \fIbash\fR|\fIzsh\fR|\fIfish\fR|\fIpowershell\fR
 Print a shell completion script.
 .TP
 .B version
 Print the installed version (also
 .BR -v ", " --version ).
-.TP
-.B help \fR[\fIcommand\fR]
-Show general help or help for one command.
 .SH CONFIGURATION
 Configuration is stored in JSON at:
 .TP
@@ -224,7 +212,7 @@ Install and start with a local Ollama model:
 .PP
 .RS
 .EX
-whatsapp-agent install --provider ollama --model qwen2.5:3b
+whatsapp-agent update --provider ollama --model qwen2.5:3b
 whatsapp-agent qr
 whatsapp-agent status
 whatsapp-agent logs -f

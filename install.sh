@@ -22,12 +22,12 @@ Usage:
 
 Downloads the project into ~/.local/share/whatsapp-agent when run outside a
 repository checkout, or uses the current checkout in place, then runs
-"node cli.js install" with the remaining options.
+"node cli.js update" with the remaining options.
 
 Options:
   -h, --help        Show this help and exit
 
-All other options are passed to "whatsapp-agent install":
+All other options are passed to "whatsapp-agent update":
   --provider <id>   AI provider (auto, ollama, openai, anthropic, ...)
   --model <name>    Model to use
   --url <url>       Custom Ollama or OpenAI-compatible endpoint
@@ -109,4 +109,4 @@ if [ -z "$PROJECT" ]; then
 fi
 
 cd "$PROJECT"
-exec node cli.js install "$@"
+exec node cli.js update "$@"

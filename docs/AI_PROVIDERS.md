@@ -34,7 +34,7 @@ The model is chosen automatically by querying `/models`.
 Any OpenAI-compatible API:
 
 ```bash
-whatsapp-agent install --provider openai-compatible \
+whatsapp-agent update --provider openai-compatible \
   --url http://my-server:8080/v1 --model my-model --api-key optional
 ```
 
@@ -55,7 +55,7 @@ Or with environment variables: `AI_URL`, `AI_API_KEY`, `AI_MODEL` (and
 
 They are detected when the matching environment variable is set or when
 `providers.<id>.apiKey` exists in `config.json`. You can also pass
-`--api-key` to `install` / `ai set`.
+`--api-key` to `update` / `ai set`.
 
 | Provider | id | Environment variable | Default model |
 |---|---|---|---|
@@ -80,17 +80,17 @@ Examples:
 
 ```bash
 # OpenAI
-OPENAI_API_KEY=sk-... whatsapp-agent install --provider openai --model gpt-4o-mini
+OPENAI_API_KEY=sk-... whatsapp-agent update --provider openai --model gpt-4o-mini
 
 # Anthropic Claude
 whatsapp-agent ai set anthropic --api-key sk-ant-... --model claude-3-5-haiku-latest
 whatsapp-agent restart
 
 # Groq
-GROQ_API_KEY=gsk_... whatsapp-agent install --provider groq
+GROQ_API_KEY=gsk_... whatsapp-agent update --provider groq
 
 # OpenAI-compatible endpoint
-whatsapp-agent install --provider custom --url http://127.0.0.1:1234/v1 --model local-model
+whatsapp-agent update --provider custom --url http://127.0.0.1:1234/v1 --model local-model
 ```
 
 ## Fallback and re-detection

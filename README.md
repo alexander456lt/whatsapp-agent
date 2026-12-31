@@ -10,9 +10,9 @@ notify you when someone writes, and send automatic replies.
   Claude, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI, Cerebras,
   Fireworks, DeepInfra).
 - **Cross-platform**: Linux, macOS and Windows.
-- **Full CLI control**: install, start, stop, restart, status, logs, QR, AI,
+- **Full CLI control**: update, start, stop, restart, status, logs, QR, AI,
   configuration, tasks, auto-start, diagnostics, manual page and more.
-- **One-step installation**: `whatsapp-agent install` (or `bash install.sh`)
+- **One-step setup**: `bash install.sh` / `install.ps1` (or `node cli.js update`)
   handles dependencies, browser, AI, service, launcher and man page.
 - **No native dependencies**: the CLI works before `npm install`.
 
@@ -55,7 +55,7 @@ You can also run the CLI directly:
 
 ```bash
 npm install
-node cli.js install
+node cli.js update
 ```
 
 ### Option 2: from the repository (Windows)
@@ -70,7 +70,7 @@ Or directly with Node:
 
 ```powershell
 npm install
-node cli.js install
+node cli.js update
 ```
 
 ### Option 3: one command from GitHub (after publishing)
@@ -93,7 +93,7 @@ irm https://raw.githubusercontent.com/YOUR_GITHUB_USER/whatsapp-agent/main/insta
 
 The script downloads the project to `~/.local/share/whatsapp-agent`
 (Linux/macOS) or `%LOCALAPPDATA%\whatsapp-agent` (Windows) and runs the
-installer. It accepts the same options as `install`, for example:
+installer. It accepts the same options as `update`, for example:
 
 ```bash
 bash install.sh --yes --provider ollama --model qwen2.5:3b
@@ -105,17 +105,19 @@ Both scripts support `--help`.
 
 ```bash
 npm install -g whatsapp-agent-cli
-whatsapp-agent install
+whatsapp-agent update
 ```
 
 To install a local copy globally:
 
 ```bash
 npm install -g .
-whatsapp-agent install
+whatsapp-agent update
 ```
 
-### What does `install` do?
+### What does `update` do?
+
+`update` also has the alias `upgrade`.
 
 1. Checks Node.js 18+.
 2. Detects the browser and, if missing, offers to install it with the system
@@ -140,18 +142,18 @@ whatsapp-agent install
    `OLLAMA_URL`/`OLLAMA_MODEL` aside (saved as `.bak-...`).
 10. Starts the agent.
 
-Useful `install` options:
+Useful `update` options:
 
 ```bash
-whatsapp-agent install --provider ollama --model qwen2.5:3b
-whatsapp-agent install --provider openai --api-key sk-... --model gpt-4o-mini
-whatsapp-agent install --provider anthropic --api-key sk-ant-...
-whatsapp-agent install --provider openai-compatible \
+whatsapp-agent update --provider ollama --model qwen2.5:3b
+whatsapp-agent update --provider openai --api-key sk-... --model gpt-4o-mini
+whatsapp-agent update --provider anthropic --api-key sk-ant-...
+whatsapp-agent update --provider openai-compatible \
   --url http://127.0.0.1:1234/v1 --model my-model
-OPENAI_API_KEY=... whatsapp-agent install --provider openai
-whatsapp-agent install --yes --no-start      # unattended, do not start
-whatsapp-agent install --browser /path/to/chrome
-whatsapp-agent install --no-autostart        # skip system auto-start
+OPENAI_API_KEY=... whatsapp-agent update --provider openai
+whatsapp-agent update --yes --no-start      # unattended, do not start
+whatsapp-agent update --browser /path/to/chrome
+whatsapp-agent update --no-autostart        # skip system auto-start
 ```
 
 ### First start (link WhatsApp)
@@ -174,7 +176,7 @@ With the launcher installed (or using `node cli.js <command>`):
 
 | Command | What it does |
 |---|---|
-| `whatsapp-agent install` | Install/update dependencies, AI, service, launcher and man page; start the agent. |
+| `whatsapp-agent update` / `upgrade` | Set up or update dependencies, AI, service, launcher and man page; start the agent. |
 | `whatsapp-agent uninstall` | Stop and remove the service, launcher and man page. `--purge` also deletes configuration, session, tasks and logs; `--yes` skips prompts. |
 | `whatsapp-agent on` / `off` | Start / stop the agent. |
 | `whatsapp-agent restart` | Restart the agent. |
@@ -191,17 +193,14 @@ With the launcher installed (or using `node cli.js <command>`):
 | `whatsapp-agent config` | View/edit configuration (`show`, `path`, `get`, `set`, `unset`, `reset`, `edit`). |
 | `whatsapp-agent tasks` | List, remove (`remove <id>`) or clear (`clear`) saved tasks. |
 | `whatsapp-agent doctor` | Full environment diagnostics (`--json`). |
-| `whatsapp-agent man` | Open the manual page (`--path` prints the source path). |
 | `whatsapp-agent completions <shell>` | Generate completions for `bash`, `zsh`, `fish` or `powershell`. |
 | `whatsapp-agent version` | Show the version. |
-| `whatsapp-agent help [command]` | General help or help for one command. |
 
 Every command has its own help page:
 
 ```bash
 whatsapp-agent <command> -h
 whatsapp-agent <command> --help
-whatsapp-agent help <command>
 ```
 
 Examples:
@@ -215,7 +214,6 @@ whatsapp-agent ai test "Reply: hello"
 whatsapp-agent config set timeoutMs 120000
 whatsapp-agent tasks list
 whatsapp-agent doctor
-whatsapp-agent man
 whatsapp-agent completions bash >> ~/.bashrc
 whatsapp-agent uninstall --purge --yes
 ```
@@ -386,7 +384,7 @@ Version history: [CHANGELOG.md](CHANGELOG.md).
 **`Cannot find module 'whatsapp-web.js'`**
 
 ```bash
-whatsapp-agent install --force
+whatsapp-agent update --force
 ```
 
 **`Failed to launch the browser process` or no QR code appears**
@@ -394,7 +392,7 @@ whatsapp-agent install --force
 Check the detected browser with `whatsapp-agent doctor` or set another path:
 
 ```bash
-whatsapp-agent install --browser /path/to/chrome
+whatsapp-agent update --browser /path/to/chrome
 ```
 
 **No AI service detected**
@@ -406,7 +404,7 @@ whatsapp-agent ai
 systemctl --user status ollama   # Linux
 ollama pull qwen2.5:3b
 # Or configure a cloud key:
-OPENAI_API_KEY=... whatsapp-agent install --provider openai
+OPENAI_API_KEY=... whatsapp-agent update --provider openai
 ```
 
 **The agent does not respond / I want to restart it**

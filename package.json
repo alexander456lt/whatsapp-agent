@@ -33,7 +33,7 @@
     "cli": "node cli.js",
     "status": "node cli.js status",
     "doctor": "node cli.js doctor",
-    "setup": "node cli.js install",
+    "setup": "node cli.js update",
     "test": "node --test test/config.test.js test/ai.test.js test/service.test.js test/cli.test.js",
     "prepublishOnly": "npm test"
   },
