@@ -45,6 +45,11 @@ The format follows a simplified version of
   `docs/PLATFORMS.md`, `docs/AI_PROVIDERS.md`, CONTRIBUTING, SECURITY,
   LICENSE, issue templates, CI workflow and `.gitignore`.
 
+### Fixed
+
+- Fresh installs skip Puppeteer's browser download when a system browser is
+  available, avoiding post-install failures from incomplete browser caches.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

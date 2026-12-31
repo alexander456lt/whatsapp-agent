@@ -751,10 +751,19 @@ async function cmdUpdate(options) {
       return 1
     }
     console.log(blue('📦 Installing Node dependencies (npm install)...'))
+    const npmEnv = { ...process.env }
+    if (browser) {
+      npmEnv.PUPPETEER_SKIP_DOWNLOAD = 'true'
+      npmEnv.PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = 'true'
+      console.log(
+        gray('   System browser detected; skipping Puppeteer browser download.')
+      )
+    }
     const r = run(npm, ['install', '--no-audit', '--no-fund'], {
       cwd: PROJECT_DIR,
       inherit: true,
-      timeout: 600000
+      timeout: 600000,
+      env: npmEnv
     })
     if (!r.ok) {
       console.log(red('❌ npm install failed.'))
