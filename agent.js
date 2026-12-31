@@ -560,13 +560,10 @@ async function processWithAI(userMessage, channel = 'whatsapp') {
     }
   }
 
-  const maybeSmallTalk = smallTalkReply(userMessage)
+  const maybeSmallTalk = smallTalkReply(userMessage, lang)
   if (maybeSmallTalk) {
-    if (lang === 'en' || lang === 'es' || lang === 'und') {
-      recordTurn(userMessage, maybeSmallTalk)
-      return maybeSmallTalk
-    }
-    return finish(maybeSmallTalk)
+    recordTurn(userMessage, maybeSmallTalk)
+    return maybeSmallTalk
   }
 
   const maybeCapability = capabilityReply(userMessage)
